@@ -23,12 +23,16 @@ installSublime() {
                 ;;
             dnf)
                 "$ESCALATION_TOOL" rpm -v --import https://download.sublimetext.com/sublimehq-rpm-pub.gpg
-                dnf_version=$(dnf --version | head -n 1 | cut -d '.' -f 1)
-                if [ "$dnf_version" -eq 4 ]; then
-                    "$ESCALATION_TOOL" "$PACKAGER" config-manager --add-repo https://download.sublimetext.com/rpm/dev/x86_64/sublime-text.repo
-                else
-                    "$ESCALATION_TOOL" "$PACKAGER" config-manager addrepo --from-repofile=https://download.sublimetext.com/rpm/dev/x86_64/sublime-text.repo
-                fi
+                case "$("$PACKAGER" --version | head -n 1)" in
+                    4.*)
+                        "$ESCALATION_TOOL" "$PACKAGER" config-manager --add-repo https://download.sublimetext.com/rpm/dev/x86_64/sublime-text.repo
+                        ;;
+                    *)
+                        if [ ! -f /etc/yum.repos.d/sublime-text.repo ]; then
+                            "$ESCALATION_TOOL" "$PACKAGER" config-manager addrepo --from-repofile=https://download.sublimetext.com/rpm/dev/x86_64/sublime-text.repo
+                        fi
+                        ;;
+                esac
                 "$ESCALATION_TOOL" "$PACKAGER" install -y sublime-text
                 ;;
             *)

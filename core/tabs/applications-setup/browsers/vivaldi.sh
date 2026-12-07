@@ -15,12 +15,16 @@ installVivaldi() {
                 ;;
             dnf)
                 "$ESCALATION_TOOL" "$PACKAGER" install -y dnf-plugins-core
-                dnf_version=$(dnf --version | head -n 1 | cut -d '.' -f 1)
-                if [ "$dnf_version" -eq 4 ]; then
-                    "$ESCALATION_TOOL" "$PACKAGER" config-manager --add-repo https://repo.vivaldi.com/stable/vivaldi-fedora.repo
-                else
-                    "$ESCALATION_TOOL" "$PACKAGER" config-manager addrepo --from-repofile=https://repo.vivaldi.com/stable/vivaldi-fedora.repo
-                fi
+                case "$("$PACKAGER" --version | head -n 1)" in
+                    4.*)
+                        "$ESCALATION_TOOL" "$PACKAGER" config-manager --add-repo https://repo.vivaldi.com/stable/vivaldi-fedora.repo
+                        ;;
+                    *)
+                        if [ ! -f /etc/yum.repos.d/vivaldi-fedora.repo ]; then
+                            "$ESCALATION_TOOL" "$PACKAGER" config-manager addrepo --from-repofile=https://repo.vivaldi.com/stable/vivaldi-fedora.repo
+                        fi
+                        ;;
+                esac
                 "$ESCALATION_TOOL" "$PACKAGER" install -y vivaldi-stable
                 ;;
             zypper)
