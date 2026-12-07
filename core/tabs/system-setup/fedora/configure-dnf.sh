@@ -2,14 +2,118 @@
 
 . ../../common-script.sh
 
+DNF_CONF="/etc/dnf/dnf.conf"
+
 set_dnf_option() {
     key="$1"
     value="$2"
-    if grep -Eq "^[[:space:]]*${key}[[:space:]]*=" /etc/dnf/dnf.conf 2>/dev/null; then
-        "$ESCALATION_TOOL" sed -i "s/^[[:space:]]*${key}[[:space:]]*=.*/${key}=${value}/" /etc/dnf/dnf.conf
+    tmp_file=$(mktemp)
+    src_file=""
+    status=0
+
+    if [ -r "$DNF_CONF" ]; then
+        input_file="$DNF_CONF"
+    elif [ -x "$(dirname "$DNF_CONF")" ] && [ ! -e "$DNF_CONF" ]; then
+        input_file="/dev/null"
     else
-        printf '%s=%s\n' "$key" "$value" | "$ESCALATION_TOOL" tee -a /etc/dnf/dnf.conf >/dev/null
+        src_file=$(mktemp)
+        "$ESCALATION_TOOL" cat "$DNF_CONF" > "$src_file" || status=$?
+        input_file="$src_file"
     fi
+
+    if [ "$status" -eq 0 ]; then
+        awk -v key="$key" -v val="$value" '
+            function section_name(line, s) {
+                s = line
+                sub(/#.*/, "", s)
+                sub(/^[[:space:]]+/, "", s)
+                sub(/[[:space:]]+$/, "", s)
+                if (s ~ /^\[[^][]+\]$/) {
+                    return substr(s, 2, length(s) - 2)
+                }
+                return ""
+            }
+            BEGIN {
+                active_re = "^[[:space:]]*" key "[[:space:]]*="
+                commented_re = "^[[:space:]]*#[[:space:]]*" key "[[:space:]]*="
+                n = 0
+                in_main = 0
+                has_main = 0
+                first_active = 0
+                first_commented = 0
+                last_main_nonblank = 0
+            }
+            {
+                n++
+                lines[n] = $0
+                sec = section_name($0)
+                if (sec != "") {
+                    if (sec == "main") {
+                        in_main = 1
+                        has_main = 1
+                        last_main_nonblank = n
+                    } else {
+                        in_main = 0
+                    }
+                    next
+                }
+                if (in_main) {
+                    if ($0 !~ /^[[:space:]]*$/) {
+                        last_main_nonblank = n
+                    }
+                    if ($0 ~ active_re) {
+                        is_active[n] = 1
+                        if (!first_active) {
+                            first_active = n
+                        }
+                    } else if ($0 ~ commented_re) {
+                        if (!first_commented) {
+                            first_commented = n
+                        }
+                    }
+                }
+            }
+            END {
+                if (!has_main) {
+                    for (i = 1; i <= n; i++) {
+                        print lines[i]
+                    }
+                    if (n > 0 && lines[n] !~ /^[[:space:]]*$/) {
+                        print ""
+                    }
+                    print "[main]"
+                    print key "=" val
+                    exit 0
+                }
+
+                target = first_active ? first_active : first_commented
+                insert_after = target ? 0 : last_main_nonblank
+
+                for (i = 1; i <= n; i++) {
+                    if (i == target) {
+                        print key "=" val
+                    } else if (i in is_active) {
+                        continue
+                    } else {
+                        print lines[i]
+                    }
+                    if (i == insert_after) {
+                        print key "=" val
+                    }
+                }
+            }
+        ' "$input_file" > "$tmp_file" || status=$?
+    fi
+
+    if [ "$status" -eq 0 ]; then
+        "$ESCALATION_TOOL" tee "$DNF_CONF" >/dev/null < "$tmp_file" || status=$?
+    fi
+
+    rm -f "$tmp_file"
+    if [ -n "$src_file" ]; then
+        rm -f "$src_file"
+    fi
+    return "$status"
 }
 
 configureDNF() {
