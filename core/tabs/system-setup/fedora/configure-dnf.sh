@@ -25,7 +25,7 @@ set_dnf_option() {
         awk -v key="$key" -v val="$value" '
             function section_name(line, s) {
                 s = line
-                sub(/#.*/, "", s)
+                sub(/[#;].*/, "", s)
                 sub(/^[[:space:]]+/, "", s)
                 sub(/[[:space:]]+$/, "", s)
                 if (s ~ /^\[[^][]+\]$/) {
@@ -35,7 +35,7 @@ set_dnf_option() {
             }
             BEGIN {
                 active_re = "^[[:space:]]*" key "[[:space:]]*="
-                commented_re = "^[[:space:]]*#[[:space:]]*" key "[[:space:]]*="
+                commented_re = "^[[:space:]]*[#;][[:space:]]*" key "[[:space:]]*="
                 n = 0
                 in_main = 0
                 has_main = 0
@@ -106,7 +106,31 @@ set_dnf_option() {
     fi
 
     if [ "$status" -eq 0 ]; then
-        "$ESCALATION_TOOL" tee "$DNF_CONF" >/dev/null < "$tmp_file" || status=$?
+        # shellcheck disable=SC2016
+        "$ESCALATION_TOOL" sh -c '
+            dest=$1
+            if [ -L "$dest" ] && command -v readlink >/dev/null 2>&1; then
+                dest=$(readlink -f "$dest") || exit 1
+            fi
+            dir=$(dirname "$dest")
+            staged=$(mktemp "${dir}/.dnf.conf.XXXXXX") || exit 1
+            if [ -e "$dest" ]; then
+                if ! cp -p "$dest" "$staged"; then
+                    rm -f "$staged"
+                    exit 1
+                fi
+                if command -v chcon >/dev/null 2>&1; then
+                    chcon --reference="$dest" "$staged" 2>/dev/null || true
+                fi
+            elif ! chmod 0644 "$staged"; then
+                rm -f "$staged"
+                exit 1
+            fi
+            if ! cat > "$staged" || ! mv -f "$staged" "$dest"; then
+                rm -f "$staged"
+                exit 1
+            fi
+        ' _ "$DNF_CONF" < "$tmp_file" || status=$?
     fi
 
     rm -f "$tmp_file"
