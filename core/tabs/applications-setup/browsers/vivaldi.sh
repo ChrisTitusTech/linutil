@@ -20,7 +20,9 @@ installVivaldi() {
                         "$ESCALATION_TOOL" "$PACKAGER" config-manager --add-repo https://repo.vivaldi.com/stable/vivaldi-fedora.repo
                         ;;
                     *)
-                        "$ESCALATION_TOOL" "$PACKAGER" config-manager addrepo --overwrite --from-repofile=https://repo.vivaldi.com/stable/vivaldi-fedora.repo
+                        if [ ! -f /etc/yum.repos.d/vivaldi-fedora.repo ]; then
+                            "$ESCALATION_TOOL" "$PACKAGER" config-manager addrepo --from-repofile=https://repo.vivaldi.com/stable/vivaldi-fedora.repo
+                        fi
                         ;;
                 esac
                 "$ESCALATION_TOOL" "$PACKAGER" install -y vivaldi-stable
