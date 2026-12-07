@@ -144,8 +144,16 @@ installDepend() {
                 "$ESCALATION_TOOL" "$PACKAGER" install \
                 "https://mirrors.rpmfusion.org/free/fedora/rpmfusion-free-release-$(rpm -E %fedora).noarch.rpm" \
                 "https://mirrors.rpmfusion.org/nonfree/fedora/rpmfusion-nonfree-release-$(rpm -E %fedora).noarch.rpm" -y
-            run_install_step "Enable fedora-cisco-openh264 repo" \
-                "$ESCALATION_TOOL" "$PACKAGER" config-manager setopt --repo fedora-cisco-openh264 enabled=1
+            case "$("$PACKAGER" --version | head -n 1)" in
+                4.*)
+                    run_install_step "Enable fedora-cisco-openh264 repo" \
+                        "$ESCALATION_TOOL" "$PACKAGER" config-manager --enable fedora-cisco-openh264
+                    ;;
+                *)
+                    run_install_step "Enable fedora-cisco-openh264 repo" \
+                        "$ESCALATION_TOOL" "$PACKAGER" config-manager setopt fedora-cisco-openh264.enabled=1
+                    ;;
+            esac
     
             run_install_step "Install base dependencies" "$ESCALATION_TOOL" "$PACKAGER" install -y $DEPENDENCIES
             ;;
