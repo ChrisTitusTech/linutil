@@ -6,8 +6,14 @@
 
 . ../common-script.sh
 
-# Derive the tmp directory from the repo name (e.g. /tmp/arc-raiders)
-tmp_dir="/tmp/$(basename "$git_repo" .git)"
+# Clone into a private, randomly named directory so another local user cannot
+# pre-create the path and have their files copied into the game folders.
+work_dir=$(mktemp -d "${TMPDIR:-/tmp}/linutil-steam.XXXXXX") || {
+    printf "%b\n" "${RED}Failed to create a temporary directory.${RC}"
+    exit 1
+}
+trap 'rm -rf "$work_dir"' EXIT
+tmp_dir="$work_dir/$(basename "$git_repo" .git)"
 
 # Required variables – set in each game script BEFORE sourcing this file:
 #   steam_game       Display name and top-level directory under steamapps/common/
@@ -19,7 +25,7 @@ tmp_dir="/tmp/$(basename "$git_repo" .git)"
 #   git_repo         Full git clone URL for the game's configuration repository
 #
 # Variables derived or set automatically:
-#   tmp_dir          Derived from git_repo basename (e.g., /tmp/arc-raiders)
+#   tmp_dir          Private mktemp dir + repo basename (e.g., /tmp/linutil-steam.XXXXXX/arc-raiders)
 #
 # Variables set by find_steamapps_dirs() for use in clone_git_repo():
 #   steamapps_dir    The steamapps directory that contains the game
@@ -68,7 +74,7 @@ copy_files() {
         return 1
     }
 
-    cp -r "$src"/* "$dest" || {
+    cp -R "$src"/* "$dest" || {
         printf "%b\n" "${RED}Failed to copy $desc files.${RC}"
         rm -rf "$tmp_dir"
         return 1
