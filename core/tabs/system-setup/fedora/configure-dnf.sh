@@ -7,6 +7,12 @@ DNF_CONF="/etc/dnf/dnf.conf"
 set_dnf_option() {
     key="$1"
     value="$2"
+
+    if [ -e "$DNF_CONF" ] && [ ! -f "$DNF_CONF" ]; then
+        printf "%s\n" "Refusing to replace non-regular file: $DNF_CONF" >&2
+        return 1
+    fi
+
     tmp_file=$(mktemp)
     src_file=""
     status=0
@@ -111,6 +117,10 @@ set_dnf_option() {
             dest=$1
             if [ -L "$dest" ] && command -v readlink >/dev/null 2>&1; then
                 dest=$(readlink -f "$dest") || exit 1
+            fi
+            if [ -e "$dest" ] && [ ! -f "$dest" ]; then
+                printf "%s\n" "Refusing to replace non-regular file: $dest" >&2
+                exit 1
             fi
             dir=$(dirname "$dest")
             staged=$(mktemp "${dir}/.dnf.conf.XXXXXX") || exit 1
