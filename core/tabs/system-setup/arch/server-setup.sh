@@ -634,7 +634,7 @@ echo -ne "
 -------------------------------------------------------------------------
 "
 pacman -S --noconfirm --needed pacman-contrib curl terminus-font
-pacman -S --noconfirm --needed rsync grub arch-install-scripts git ntp wget
+pacman -S --noconfirm --needed rsync grub arch-install-scripts git wget
 cp /etc/pacman.d/mirrorlist /etc/pacman.d/mirrorlist.bak
 
 NUM_CORES=$(nproc)
@@ -776,9 +776,8 @@ echo -ne "
                     Enabling Essential Services
 -------------------------------------------------------------------------
 "
-ntpd -qg
-systemctl enable ntpd.service
-echo "  NTP enabled"
+systemctl enable systemd-timesyncd.service
+echo "  systemd-timesyncd enabled"
 systemctl disable dhcpcd.service
 echo "  DHCP disabled"
 systemctl enable NetworkManager.service
