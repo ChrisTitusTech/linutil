@@ -702,7 +702,7 @@ echo -ne "
 -------------------------------------------------------------------------
 "
 systemctl enable systemd-timesyncd.service
-echo "  NTP enabled"
+echo "  systemd-timesyncd enabled"
 systemctl disable dhcpcd.service
 echo "  DHCP disabled"
 systemctl enable NetworkManager.service
