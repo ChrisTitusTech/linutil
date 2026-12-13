@@ -22,7 +22,7 @@ installLibreWolf() {
                 "$ESCALATION_TOOL" zypper --non-interactive install librewolf
                 ;;
             pacman)
-                "$AUR_HELPER" -S --needed --noconfirm librewolf-bin
+                "$ESCALATION_TOOL" "$PACKAGER" -S --needed --noconfirm librewolf
                 ;;
             xbps-install)
                 printf '%s\n' 'repository=https://github.com/index-0/librewolf-void/releases/latest/download/' | "$ESCALATION_TOOL" tee /etc/xbps.d/20-librewolf.conf > /dev/null
