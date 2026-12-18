@@ -114,15 +114,23 @@ checkAURHelper() {
 }
 
 isRun0Supported() {
-    # run0 requires systemd as PID 1 and systemd 257+ for reliable
+    # run0 requires systemd as PID 1, polkit, and systemd 257+ for reliable
     # piped/heredoc stdin handling without forcing PTY allocation.
     if [ ! -d /run/systemd/system ]; then
         printf "%b\n" "${YELLOW}Skipping run0: system is not booted with systemd${RC}"
         return 1
     fi
+    if ! command_exists systemctl || ! systemctl cat polkit.service >/dev/null 2>&1; then
+        printf "%b\n" "${YELLOW}Skipping run0: polkit.service is not available${RC}"
+        return 1
+    fi
     run0_ver=$(run0 --version 2>/dev/null | sed -n '1s/^systemd \([0-9][0-9]*\).*/\1/p')
-    if [ -z "$run0_ver" ] || [ "$run0_ver" -lt 257 ]; then
-        printf "%b\n" "${YELLOW}Skipping run0: requires systemd 257 or newer${RC}"
+    if [ -z "$run0_ver" ]; then
+        printf "%b\n" "${YELLOW}Skipping run0: could not determine systemd version${RC}"
+        return 1
+    fi
+    if [ "$run0_ver" -lt 257 ]; then
+        printf "%b\n" "${YELLOW}Skipping run0: requires systemd 257 or newer (found ${run0_ver})${RC}"
         return 1
     fi
     return 0
