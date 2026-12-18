@@ -28,12 +28,16 @@ install_docker() {
             ;;
         dnf)
             "$ESCALATION_TOOL" "$PACKAGER" -y install dnf-plugins-core
-            dnf_version=$(dnf --version | head -n 1 | cut -d '.' -f 1)
-            if [ "$dnf_version" -eq 4 ]; then
-                "$ESCALATION_TOOL" "$PACKAGER" config-manager --add-repo https://download.docker.com/linux/fedora/docker-ce.repo
-            else
-                "$ESCALATION_TOOL" "$PACKAGER" config-manager addrepo --from-repofile=https://download.docker.com/linux/fedora/docker-ce.repo
-            fi
+            case "$("$PACKAGER" --version | head -n 1)" in
+                4.*)
+                    "$ESCALATION_TOOL" "$PACKAGER" config-manager --add-repo https://download.docker.com/linux/fedora/docker-ce.repo
+                    ;;
+                *)
+                    if [ ! -f /etc/yum.repos.d/docker-ce.repo ]; then
+                        "$ESCALATION_TOOL" "$PACKAGER" config-manager addrepo --from-repofile=https://download.docker.com/linux/fedora/docker-ce.repo
+                    fi
+                    ;;
+            esac
             "$ESCALATION_TOOL" "$PACKAGER" -y install docker-ce docker-ce-cli containerd.io docker-buildx-plugin
             "$ESCALATION_TOOL" systemctl enable --now docker
             ;;
@@ -66,12 +70,16 @@ install_docker_compose() {
             ;;
         dnf)
             "$ESCALATION_TOOL" "$PACKAGER" -y install dnf-plugins-core
-            dnf_version=$(dnf --version | head -n 1 | cut -d '.' -f 1)
-            if [ "$dnf_version" -eq 4 ]; then
-                "$ESCALATION_TOOL" "$PACKAGER" config-manager --add-repo https://download.docker.com/linux/fedora/docker-ce.repo
-            else
-                "$ESCALATION_TOOL" "$PACKAGER" config-manager addrepo --from-repofile=https://download.docker.com/linux/fedora/docker-ce.repo
-            fi
+            case "$("$PACKAGER" --version | head -n 1)" in
+                4.*)
+                    "$ESCALATION_TOOL" "$PACKAGER" config-manager --add-repo https://download.docker.com/linux/fedora/docker-ce.repo
+                    ;;
+                *)
+                    if [ ! -f /etc/yum.repos.d/docker-ce.repo ]; then
+                        "$ESCALATION_TOOL" "$PACKAGER" config-manager addrepo --from-repofile=https://download.docker.com/linux/fedora/docker-ce.repo
+                    fi
+                    ;;
+            esac
             "$ESCALATION_TOOL" "$PACKAGER" install -y docker-compose-plugin
             ;;
         zypper|eopkg)
