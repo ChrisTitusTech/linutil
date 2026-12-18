@@ -13,6 +13,7 @@ work_dir=$(mktemp -d "${TMPDIR:-/tmp}/linutil-steam.XXXXXX") || {
     exit 1
 }
 trap 'rm -rf "$work_dir"' EXIT
+trap 'rm -rf "$work_dir"; exit 1' HUP INT TERM
 tmp_dir="$work_dir/$(basename "$git_repo" .git)"
 
 # Required variables – set in each game script BEFORE sourcing this file:
