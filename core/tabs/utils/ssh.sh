@@ -52,6 +52,47 @@ share_ssh_key() {
     printf "%b\n" "SSH key copied to $host_alias successfully."
 }
 
+run_remote_sshd_auth() {
+    host_alias=$1
+    mode=$2
+    case "$mode" in
+        disable|enable) ;;
+        *) return 1 ;;
+    esac
+
+    # Single-line sh -ec payload so non-POSIX remote login shells (fish, csh/tcsh)
+    # pass it intact, with one escalated invocation to avoid double prompts.
+    # shellcheck disable=SC2029
+    ssh -t "$host_alias" "sh -ec '\
+PATH=\"\$PATH:/usr/sbin:/sbin\"; \
+if [ -d /run/systemd/system ] && command -v systemctl >/dev/null 2>&1; then \
+restart_cmd=\"systemctl restart sshd 2>/dev/null || systemctl restart ssh\"; \
+elif command -v rc-service >/dev/null 2>&1; then \
+restart_cmd=\"rc-service sshd restart\"; \
+elif command -v sv >/dev/null 2>&1; then \
+restart_cmd=\"sv restart sshd\"; \
+elif command -v service >/dev/null 2>&1; then \
+restart_cmd=\"service sshd restart 2>/dev/null || service ssh restart\"; \
+else \
+printf \"No supported service manager found to restart SSH.\\n\" >&2; exit 1; \
+fi; \
+if [ \"\$(id -u)\" -eq 0 ]; then esc=\"\"; \
+elif command -v sudo >/dev/null 2>&1; then esc=\"sudo\"; \
+elif command -v doas >/dev/null 2>&1; then esc=\"doas\"; \
+elif command -v run0 >/dev/null 2>&1 && [ -d /run/systemd/system ]; then esc=\"run0\"; \
+else printf \"No supported remote privilege escalation tool (sudo, doas, run0) found.\\n\" >&2; exit 1; fi; \
+if [ \"\$1\" = \"disable\" ]; then \
+set -- -e \"s/^#PasswordAuthentication yes/PasswordAuthentication no/\" -e \"s/^PasswordAuthentication yes/PasswordAuthentication no/\" -e \"s/^#PubkeyAuthentication no/PubkeyAuthentication yes/\" -e \"s/^PubkeyAuthentication no/PubkeyAuthentication yes/\"; \
+else \
+set -- -e \"s/^#PasswordAuthentication no/PasswordAuthentication yes/\" -e \"s/^PasswordAuthentication no/PasswordAuthentication yes/\" -e \"s/^#PubkeyAuthentication yes/PubkeyAuthentication no/\" -e \"s/^PubkeyAuthentication yes/PubkeyAuthentication no/\"; \
+fi; \
+if [ -n \"\$esc\" ]; then \
+\"\$esc\" sh -ec \"rc=\\\$1; shift; sed -i \\\"\\\$@\\\" /etc/ssh/sshd_config && sh -ec \\\"\\\$rc\\\"\" _ \"\$restart_cmd\" \"\$@\"; \
+else \
+sed -i \"\$@\" /etc/ssh/sshd_config && sh -ec \"\$restart_cmd\"; \
+fi' _ $mode"
+}
+
 # Function to disable password authentication and allow only SSH keys
 #repeated twice as changes should take place when in commented state or modified state.
 disable_password_auth() {
@@ -59,13 +100,7 @@ disable_password_auth() {
     printf "%b\n" "Enter the alias of the host: " 
     read -r host_alias
     printf "\n"
-    ssh "$host_alias" "
-        sudo -S sed -i 's/^#PasswordAuthentication yes/PasswordAuthentication no/' /etc/ssh/sshd_config &&
-        sudo -S sed -i 's/^PasswordAuthentication yes/PasswordAuthentication no/' /etc/ssh/sshd_config &&
-        sudo -S sed -i 's/^#PubkeyAuthentication no/PubkeyAuthentication yes/' /etc/ssh/sshd_config &&
-        sudo -S sed -i 's/^PubkeyAuthentication no/PubkeyAuthentication yes/' /etc/ssh/sshd_config &&
-        sudo -S systemctl restart sshd
-    "
+    run_remote_sshd_auth "$host_alias" disable
     printf "%b\n" "PasswordAuthentication set to no and PubkeyAuthentication set to yes."
 }
 
@@ -74,13 +109,7 @@ enable_password_auth() {
     printf "%b\n" "Enter the alias of the host: "
     read -r host_alias
     printf "\n"
-    ssh "$host_alias" "
-        sudo -S sed -i 's/^#PasswordAuthentication no/PasswordAuthentication yes/' /etc/ssh/sshd_config &&
-        sudo -S sed -i 's/^PasswordAuthentication no/PasswordAuthentication yes/' /etc/ssh/sshd_config &&
-        sudo -S sed -i 's/^#PubkeyAuthentication yes/PubkeyAuthentication no/' /etc/ssh/sshd_config &&
-        sudo -S sed -i 's/^PubkeyAuthentication yes/PubkeyAuthentication no/' /etc/ssh/sshd_config &&
-        sudo -S systemctl restart sshd
-    "
+    run_remote_sshd_auth "$host_alias" enable
     printf "%b\n" "PasswordAuthentication set to yes and PubkeyAuthentication set to no."
 }
 
