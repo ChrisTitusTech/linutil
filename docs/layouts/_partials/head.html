@@ -41,7 +41,9 @@
 <link rel="manifest" href="{{ "site.webmanifest" | relURL }}">
 
 <link rel="preload" href="{{ "fonts/geist-sans-latin-400-normal.woff2" | relURL }}" as="font" type="font/woff2" crossorigin>
+{{- if or .IsHome (eq .Kind "404") }}
 <link rel="preload" href="{{ "fonts/departure-mono-regular.woff2" | relURL }}" as="font" type="font/woff2" crossorigin>
+{{- end }}
 {{- $css := resources.Get "css/main.css" }}
 {{- if or .IsHome (eq .Kind "404") }}
   {{- $css = slice $css (resources.Get "css/landing.css") | resources.Concat "css/landing-page.css" }}
