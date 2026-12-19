@@ -113,6 +113,29 @@ checkAURHelper() {
     fi
 }
 
+isRun0Supported() {
+    # run0 requires systemd as PID 1, polkit, and systemd 257+ for reliable
+    # piped/heredoc stdin handling without forcing PTY allocation.
+    if [ ! -d /run/systemd/system ]; then
+        printf "%b\n" "${YELLOW}Skipping run0: system is not booted with systemd${RC}"
+        return 1
+    fi
+    if ! command_exists systemctl || ! systemctl cat polkit.service >/dev/null 2>&1; then
+        printf "%b\n" "${YELLOW}Skipping run0: polkit.service is not available${RC}"
+        return 1
+    fi
+    run0_ver=$(run0 --version 2>/dev/null | sed -n '1s/^systemd \([0-9][0-9]*\).*/\1/p')
+    if [ -z "$run0_ver" ]; then
+        printf "%b\n" "${YELLOW}Skipping run0: could not determine systemd version${RC}"
+        return 1
+    fi
+    if [ "$run0_ver" -lt 257 ]; then
+        printf "%b\n" "${YELLOW}Skipping run0: requires systemd 257 or newer (found ${run0_ver})${RC}"
+        return 1
+    fi
+    return 0
+}
+
 checkEscalationTool() {
     ## Check for escalation tools.
     if [ -z "$ESCALATION_TOOL_CHECKED" ]; then
@@ -127,9 +150,12 @@ checkEscalationTool() {
             return 0
         fi
 
-        ESCALATION_TOOLS='sudo doas'
+        ESCALATION_TOOLS='sudo doas run0'
         for tool in ${ESCALATION_TOOLS}; do
             if command_exists "${tool}"; then
+                if [ "${tool}" = "run0" ] && ! isRun0Supported; then
+                    continue
+                fi
                 ESCALATION_TOOL=${tool}
                 printf "%b\n" "${CYAN}Using ${tool} for privilege escalation${RC}"
                 ESCALATION_TOOL_CHECKED=true
@@ -194,7 +220,7 @@ checkSuperUser() {
 
     ## Fail fast if not a member of any super-user group.
     if [ -z "$SUGROUP" ]; then
-        printf "%b\n" "${RED}You need to be a member of the sudo group to run me!${RC}"
+        printf "%b\n" "${RED}You need to be a member of a superuser group (wheel, sudo, or root) to run me!${RC}"
         exit 1
     fi
 }
