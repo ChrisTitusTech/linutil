@@ -279,7 +279,7 @@ fn crossings(part: &[u16], y: f64) -> Vec<f64> {
     (0..points.len())
         .filter_map(|index| {
             let (a, b) = (points[index], points[(index + 1) % points.len()]);
-            ((a.1 <= y) != (b.1 <= y)).then(|| a.0 + (y - a.1) / (b.1 - a.1) * (b.0 - a.0))
+            ((a.1 <= y) != (b.1 <= y)).then_some(a.0 + (y - a.1) / (b.1 - a.1) * (b.0 - a.0))
         })
         .collect()
 }

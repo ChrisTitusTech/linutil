@@ -123,50 +123,135 @@ fn parse_color(value: &str) -> Option<Rgb> {
     }
 }
 
+/// OSC prefixes corresponding to `QUERY`, between `ESC ]` and the colour payload.
+const OSC_PREFIXES: [&str; 8] = ["10;", "11;", "4;1;", "4;2;", "4;3;", "4;4;", "4;5;", "4;6;"];
+
+enum LateState {
+    Outside,
+    /// Saw a standalone `ESC` (at the end of `read_reply` or inside a split `ESC \`).
+    AfterEsc,
+    /// Saw `Alt+]` (or split `ESC` then `]`) and are buffering keys while they match
+    /// a prefix in `OSC_PREFIXES`.
+    Prefix(Vec<KeyEvent>),
+    Inside,
+}
+
 /// Drops colour answers that arrive after the wait. They would otherwise be read
 /// as key presses, and their digits switch categories.
 pub struct LateReplies {
     until: Option<Instant>,
-    inside: bool,
+    state: LateState,
 }
 
 impl LateReplies {
     pub fn none() -> Self {
         Self {
             until: None,
-            inside: false,
+            state: LateState::Outside,
         }
     }
 
-    /// Expects the rest of `reply`, which may have been cut off inside an answer.
+    /// Expects the rest of `reply`, which may have been cut off inside an answer
+    /// or right on a trailing `ESC` before `]` or `\`.
     fn after(reply: &[u8]) -> Self {
         let last = reply.windows(2).rposition(|start| start == b"\x1b]");
+        let inside = last.is_some_and(|start| {
+            !reply[start + 2..]
+                .iter()
+                .any(|byte| matches!(byte, b'\x07' | b'\x1b'))
+        });
+        let state = if inside {
+            LateState::Inside
+        } else if reply.ends_with(b"\x1b") {
+            LateState::AfterEsc
+        } else {
+            LateState::Outside
+        };
         Self {
             until: Some(Instant::now() + LATE_LIMIT),
-            inside: last.is_some_and(|start| {
-                !reply[start + 2..]
-                    .iter()
-                    .any(|byte| matches!(byte, b'\x07' | b'\x1b'))
-            }),
+            state,
         }
     }
 
-    /// Whether this key belongs to an answer. `ESC ]` is read as Alt+], and the end is
+    /// Filters a key event, returning any keys that should be delivered to the app.
+    ///
+    /// `ESC ]` is read as Alt+] (or `]` after a trailing `ESC`), and the end is
     /// either `ESC \`, read as Alt+\, or a bell, read as Ctrl+G. An `ESC` that arrives
-    /// on its own is read as Esc.
-    pub fn contains(&mut self, key: &KeyEvent) -> bool {
+    /// on its own is read as Esc. Keys after Alt+] are buffered until they match one
+    /// of the queried OSC prefixes; non-matching keys are replayed.
+    pub fn filter(&mut self, key: KeyEvent) -> Vec<KeyEvent> {
         if self.until.is_none_or(|until| Instant::now() >= until) {
-            return false;
+            return match std::mem::replace(&mut self.state, LateState::Outside) {
+                LateState::Prefix(mut pending) => {
+                    pending.push(key);
+                    pending
+                }
+                _ => vec![key],
+            };
         }
-        let was_inside = self.inside;
-        match (key.code, key.modifiers) {
-            (KeyCode::Char(']'), KeyModifiers::ALT) => self.inside = true,
-            (KeyCode::Char('\\'), KeyModifiers::ALT)
-            | (KeyCode::Char('g'), KeyModifiers::CONTROL)
-            | (KeyCode::Esc, _) => self.inside = false,
-            _ => {}
+
+        match std::mem::replace(&mut self.state, LateState::Outside) {
+            LateState::Inside => {
+                match (key.code, key.modifiers) {
+                    (KeyCode::Char('\\'), KeyModifiers::ALT)
+                    | (KeyCode::Char('g'), KeyModifiers::CONTROL) => {}
+                    (KeyCode::Esc, _) => self.state = LateState::AfterEsc,
+                    _ => self.state = LateState::Inside,
+                }
+                Vec::new()
+            }
+            LateState::AfterEsc => match (key.code, key.modifiers) {
+                (KeyCode::Char('\\'), KeyModifiers::NONE) => Vec::new(),
+                (KeyCode::Char(']'), KeyModifiers::NONE) => {
+                    self.state = LateState::Prefix(vec![key]);
+                    Vec::new()
+                }
+                _ => self.filter(key),
+            },
+            LateState::Prefix(mut pending) => match (key.code, key.modifiers) {
+                (KeyCode::Char(c), KeyModifiers::NONE) => {
+                    let mut candidate: String = pending
+                        .iter()
+                        .skip(1)
+                        .filter_map(|event| match event.code {
+                            KeyCode::Char(ch) => Some(ch),
+                            _ => None,
+                        })
+                        .collect();
+                    candidate.push(c);
+                    if OSC_PREFIXES.contains(&candidate.as_str()) {
+                        self.state = LateState::Inside;
+                        Vec::new()
+                    } else if OSC_PREFIXES
+                        .iter()
+                        .any(|prefix| prefix.starts_with(&candidate))
+                    {
+                        pending.push(key);
+                        self.state = LateState::Prefix(pending);
+                        Vec::new()
+                    } else {
+                        pending.push(key);
+                        pending
+                    }
+                }
+                (KeyCode::Char(']'), KeyModifiers::ALT) => {
+                    self.state = LateState::Prefix(vec![key]);
+                    pending
+                }
+                _ => {
+                    pending.push(key);
+                    pending
+                }
+            },
+            LateState::Outside => {
+                if (key.code, key.modifiers) == (KeyCode::Char(']'), KeyModifiers::ALT) {
+                    self.state = LateState::Prefix(vec![key]);
+                    Vec::new()
+                } else {
+                    vec![key]
+                }
+            }
         }
-        was_inside || self.inside
     }
 }
 
@@ -226,22 +311,65 @@ mod tests {
             key('g', KeyModifiers::CONTROL),
             KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE),
         ] {
-            let mut late = LateReplies::after(b"\x1b[?62;22c");
-            assert!(!late.contains(&key('1', KeyModifiers::NONE)));
-            assert!(late.contains(&key(']', KeyModifiers::ALT)));
-            for c in "11;rgb:2e/34/40".chars() {
-                assert!(late.contains(&key(c, KeyModifiers::NONE)));
+            for payload in ["11;rgb:2e/34/40", "10;rgb:d8/de/e9", "4;2;rgb:a3/be/8c"] {
+                let mut late = LateReplies::after(b"\x1b[?62;22c");
+                let one = key('1', KeyModifiers::NONE);
+                assert_eq!(late.filter(one), vec![one]);
+                assert!(late.filter(key(']', KeyModifiers::ALT)).is_empty());
+                for c in payload.chars() {
+                    assert!(late.filter(key(c, KeyModifiers::NONE)).is_empty());
+                }
+                assert!(late.filter(end).is_empty());
+                assert_eq!(late.filter(one), vec![one]);
             }
-            assert!(late.contains(&end));
-            assert!(!late.contains(&key('1', KeyModifiers::NONE)));
         }
-        assert!(!LateReplies::none().contains(&key(']', KeyModifiers::ALT)));
+        let alt_bracket = key(']', KeyModifiers::ALT);
+        assert_eq!(LateReplies::none().filter(alt_bracket), vec![alt_bracket]);
 
+        // Cut off inside an OSC reply body.
         let mut cut = LateReplies::after(b"\x1b]11;rgb:2e/");
         for c in "34/40".chars() {
-            assert!(cut.contains(&key(c, KeyModifiers::NONE)));
+            assert!(cut.filter(key(c, KeyModifiers::NONE)).is_empty());
         }
-        assert!(cut.contains(&key('\\', KeyModifiers::ALT)));
-        assert!(!cut.contains(&key('/', KeyModifiers::NONE)));
+        assert!(cut.filter(key('\\', KeyModifiers::ALT)).is_empty());
+        let slash = key('/', KeyModifiers::NONE);
+        assert_eq!(cut.filter(slash), vec![slash]);
+
+        // Cut off right on a trailing ESC before `]11;...`.
+        let mut split_before_bracket = LateReplies::after(b"\x1b[?6c\x1b");
+        for c in "]11;rgb:2e/34/40".chars() {
+            assert!(split_before_bracket
+                .filter(key(c, KeyModifiers::NONE))
+                .is_empty());
+        }
+        assert!(split_before_bracket
+            .filter(key('\\', KeyModifiers::ALT))
+            .is_empty());
+        let j = key('j', KeyModifiers::NONE);
+        assert_eq!(split_before_bracket.filter(j), vec![j]);
+
+        // Cut off right on a trailing ESC before `\` (split ST terminator).
+        let mut split_st = LateReplies::after(b"\x1b]11;rgb:2e/34/40\x1b");
+        assert!(split_st.filter(key('\\', KeyModifiers::NONE)).is_empty());
+        assert_eq!(split_st.filter(j), vec![j]);
+
+        // Trailing ESC followed by a normal keypress does not drop the keypress.
+        let mut stray_esc = LateReplies::after(b"\x1b[?6c\x1b");
+        assert_eq!(stray_esc.filter(j), vec![j]);
+
+        // User pressing Alt+] followed by normal keys replays buffered keys instead of
+        // swallowing input.
+        let mut user = LateReplies::after(b"\x1b[?62;22c");
+        let q = key('q', KeyModifiers::NONE);
+        let ctrl_c = key('c', KeyModifiers::CONTROL);
+        assert!(user.filter(alt_bracket).is_empty());
+        assert_eq!(user.filter(q), vec![alt_bracket, q]);
+        assert_eq!(user.filter(ctrl_c), vec![ctrl_c]);
+
+        // Partial prefix match (`Alt+]` then `'1'`) followed by a non-matching key replays all.
+        let one = key('1', KeyModifiers::NONE);
+        assert!(user.filter(alt_bracket).is_empty());
+        assert!(user.filter(one).is_empty());
+        assert_eq!(user.filter(q), vec![alt_bracket, one, q]);
     }
 }

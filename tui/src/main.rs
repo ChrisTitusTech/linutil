@@ -118,17 +118,20 @@ fn run(
                     continue;
                 }
 
-                if late_replies.contains(&key) {
+                let keys = late_replies.filter(key);
+                if keys.is_empty() {
                     continue;
                 }
 
-                if intro.take().is_some() {
-                    terminal.draw(|frame| state.draw(frame))?;
-                    continue;
-                }
+                for key in keys {
+                    if intro.take().is_some() {
+                        terminal.draw(|frame| state.draw(frame))?;
+                        continue;
+                    }
 
-                if !state.handle_key(&key) {
-                    return Ok(());
+                    if !state.handle_key(&key) {
+                        return Ok(());
+                    }
                 }
             }
             Event::Mouse(_) if intro.is_some() => continue,

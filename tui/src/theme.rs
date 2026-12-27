@@ -176,7 +176,7 @@ impl Palette {
             flags: readable(colors.magenta, LINUTIL.flags),
             success: readable(colors.green, LINUTIL.success),
             info: readable(colors.cyan, LINUTIL.info),
-            selection: fade_in(text, bg, 1.35),
+            selection: selection(text, bg),
             folders: readable(colors.yellow, LINUTIL.folders),
             fail: readable(colors.red, LINUTIL.fail),
             focused: readable(colors.blue, LINUTIL.focused),
@@ -238,6 +238,26 @@ fn raise(color: Rgb, bg: Rgb, limit: f64) -> Rgb {
 /// The faintest blend of the text colour into the background that reaches `limit`.
 fn fade_in(text: Rgb, bg: Rgb, limit: f64) -> Rgb {
     first_with_contrast(bg, text, bg, limit)
+}
+
+/// Fades `text` into `bg` for the selection highlight, switching to the opposite
+/// direction on mid-grey backgrounds so `text` stays readable on `selection`.
+fn selection(text: Rgb, bg: Rgb) -> Rgb {
+    let candidate = fade_in(text, bg, 1.35);
+    if contrast(text, candidate) >= 4.5 {
+        return candidate;
+    }
+    let away = if is_light(bg) {
+        (255, 255, 255)
+    } else {
+        (0, 0, 0)
+    };
+    let alternate = first_with_contrast(bg, away, bg, 1.35);
+    if contrast(alternate, bg) >= 1.35 && contrast(text, alternate) > contrast(text, candidate) {
+        alternate
+    } else {
+        candidate
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Default, ValueEnum, Copy)]
@@ -504,6 +524,10 @@ mod tests {
         }
         assert!(contrast(palette.unfocused, bg) >= 1.95, "{theme} unfocused");
         assert!(contrast(palette.selection, bg) >= 1.3, "{theme} selection");
+        assert!(
+            contrast(palette.text, palette.selection) >= 4.5,
+            "{theme} text on selection"
+        );
         let tab = contrast(palette.tab_unselected, bg);
         assert!((2.2..=2.5).contains(&tab), "{theme} tab_unselected {tab}");
         assert_ne!(palette.unfocused, palette.focused, "{theme} borders");
@@ -554,6 +578,19 @@ mod tests {
             };
             let palette = Palette::from_terminal(only_background).unwrap();
             assert_readable(&palette, "background only");
+        }
+
+        // Mid-grey backgrounds cannot reach 6.5:1 against bg, but text must stay >= 4.5:1
+        // on both bg and selection.
+        for background in [(115, 115, 115), (119, 119, 119)] {
+            let only_background = TerminalColors {
+                background: Some(background),
+                ..TerminalColors::default()
+            };
+            let palette = Palette::from_terminal(only_background).unwrap();
+            assert!(contrast(palette.text, palette.bg) >= 4.5);
+            assert!(contrast(palette.text, palette.selection) >= 4.5);
+            assert!(contrast(palette.selection, palette.bg) >= 1.3);
         }
     }
 
