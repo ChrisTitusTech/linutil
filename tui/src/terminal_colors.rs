@@ -173,6 +173,18 @@ impl LateReplies {
         }
     }
 
+    /// Releases any buffered prefix keys once the late-reply window has elapsed.
+    pub fn drain_expired(&mut self) -> Vec<KeyEvent> {
+        if self.until.is_none_or(|until| Instant::now() >= until) {
+            match std::mem::replace(&mut self.state, LateState::Outside) {
+                LateState::Prefix(pending) => pending,
+                _ => Vec::new(),
+            }
+        } else {
+            Vec::new()
+        }
+    }
+
     /// Filters a key event, returning any keys that should be delivered to the app.
     ///
     /// `ESC ]` is read as Alt+] (or `]` after a trailing `ESC`), and the end is
@@ -181,13 +193,9 @@ impl LateReplies {
     /// of the queried OSC prefixes; non-matching keys are replayed.
     pub fn filter(&mut self, key: KeyEvent) -> Vec<KeyEvent> {
         if self.until.is_none_or(|until| Instant::now() >= until) {
-            return match std::mem::replace(&mut self.state, LateState::Outside) {
-                LateState::Prefix(mut pending) => {
-                    pending.push(key);
-                    pending
-                }
-                _ => vec![key],
-            };
+            let mut pending = self.drain_expired();
+            pending.push(key);
+            return pending;
         }
 
         match std::mem::replace(&mut self.state, LateState::Outside) {
@@ -371,5 +379,19 @@ mod tests {
         assert!(user.filter(alt_bracket).is_empty());
         assert!(user.filter(one).is_empty());
         assert_eq!(user.filter(q), vec![alt_bracket, one, q]);
+
+        // Unmatched buffered prefix keys are released on expiry without another keypress,
+        // while a recognized OSC reply stays discarded on expiry.
+        let mut expiring = LateReplies::after(b"\x1b[?62;22c");
+        assert!(expiring.filter(alt_bracket).is_empty());
+        assert!(expiring.filter(one).is_empty());
+        assert!(expiring.drain_expired().is_empty());
+        expiring.until = Some(Instant::now() - Duration::from_secs(1));
+        assert_eq!(expiring.drain_expired(), vec![alt_bracket, one]);
+        assert!(expiring.drain_expired().is_empty());
+
+        let mut expiring_inside = LateReplies::after(b"\x1b]11;rgb:2e/");
+        expiring_inside.until = Some(Instant::now() - Duration::from_secs(1));
+        assert!(expiring_inside.drain_expired().is_empty());
     }
 }

@@ -98,6 +98,22 @@ fn run(
         }
         // Wait for an event
         if !event::poll(Duration::from_millis(if intro.is_some() { 33 } else { 10 }))? {
+            let expired = late_replies.drain_expired();
+            if !expired.is_empty() {
+                for key in expired {
+                    if intro.take().is_some() {
+                        terminal.draw(|frame| state.draw(frame))?;
+                        continue;
+                    }
+                    if !state.handle_key(&key) {
+                        return Ok(());
+                    }
+                }
+                if intro.is_none() {
+                    terminal.draw(|frame| state.draw(frame))?;
+                }
+                continue;
+            }
             if intro.is_some() {
                 continue;
             }
