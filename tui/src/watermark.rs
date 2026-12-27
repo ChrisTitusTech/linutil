@@ -3,7 +3,7 @@
 //! The outline uses faint Braille dots, with partial edge coverage faded out. Only blank background
 //! cells are used, so it can never hide or break up the text in front of it.
 
-use crate::theme::Theme;
+use crate::theme::{is_light, Theme};
 use ratatui::{buffer::Buffer, layout::Rect, style::Color};
 use unicode_width::UnicodeWidthStr;
 
@@ -101,8 +101,14 @@ impl Watermark {
             self.size = Some((stage.width, stage.height));
         }
         let clip = clip.intersection(buffer.area);
-        // Nord's lighter background needs a little more contrast to retain the faint outline.
-        let opacity = self.opacity * if *theme == Theme::Nord { 1.4 } else { 1.0 };
+        // Nord's lighter background needs a little more contrast to retain the faint outline,
+        // and a terminal's own background can be as light.
+        let opacity = self.opacity
+            * if matches!(theme, Theme::Nord | Theme::Terminal) {
+                1.4
+            } else {
+                1.0
+            };
         for y in stage.y..stage.bottom() {
             let mut occupied_until = buffer.area.x;
             // Scan from the row's start: a grapheme may begin outside the logo or clip.
@@ -140,8 +146,14 @@ fn opacity_for(term: &str, alacritty_window: bool) -> f64 {
 }
 
 fn tint(background: [u8; 3], opacity: f64) -> Color {
+    let light = is_light((background[0], background[1], background[2]));
     let mix = |index: usize| {
-        let (front, back) = (f64::from(TINT[index]), f64::from(background[index]));
+        let front = if light {
+            255 - TINT[index]
+        } else {
+            TINT[index]
+        };
+        let (front, back) = (f64::from(front), f64::from(background[index]));
         (back + (front - back) * opacity).round() as u8
     };
     Color::Rgb(mix(0), mix(1), mix(2))

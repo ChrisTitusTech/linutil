@@ -132,7 +132,7 @@ Search across categories with <kbd>/</kbd>, read the exact script with <kbd>p</k
 
 ## 🎨 Themes
 
-Cycle through the themes with <kbd>t</kbd>, or start with one using `--theme <name>`.
+Linutil starts with your terminal's own colors where the terminal reports them, and with the Linutil theme otherwise. Cycle through the themes with <kbd>t</kbd>, or start with one using `--theme <name>`.
 
 <p align="center">
   <img src="assets/themes.svg" alt="Color palettes of the nine Linutil themes" width="100%">
@@ -252,7 +252,7 @@ linutil --config /path/to/example_config.toml
 | Option | Description |
 | --- | --- |
 | `-c`, `--config <CONFIG>` | Path to the configuration file |
-| `-t`, `--theme <THEME>` | Theme to start with: `default`, `compatible`, `nord`, `tokyo-night`, `one-dark`, `monochrome`, `lucent-orng`, `github`, `material` or `flexoki` |
+| `-t`, `--theme <THEME>` | Theme to start with: `terminal` (the default), `default` (Linutil), `compatible`, `nord`, `tokyo-night`, `one-dark`, `monochrome`, `lucent-orng`, `github`, `material` or `flexoki` |
 | `-y`, `--skip-confirmation` | Skip the confirmation prompt before running commands |
 | `-u`, `--override-validation` | Show all options, disregarding compatibility checks (unsafe) |
 | `-s`, `--size-bypass` | Bypass the terminal size limit |

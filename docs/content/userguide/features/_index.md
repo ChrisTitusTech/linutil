@@ -78,6 +78,8 @@ For every script and what it does, see the [Walkthrough](../walkthrough/#utiliti
 
 ## Themes
 
-Press `t` to switch between the dark themes: Linutil, Nord, Tokyo Night, One Dark, Monochrome, Lucent-Orng, GitHub, Material and Flexoki. Linutil starts with the Linutil theme each time. To start with another one, use `--theme`, for example `linutil --theme tokyo-night`.
+Linutil starts with the Terminal theme, which takes the background, text and accent colours your terminal reports, dark or light. Colours that would be hard to read are lightened or darkened. If the terminal does not report its colours, Linutil starts with the Linutil theme instead. The colours are read once, at startup.
+
+Press `t` to switch between Terminal and the dark themes: Linutil, Nord, Tokyo Night, One Dark, Monochrome, Lucent-Orng, GitHub, Material and Flexoki. To start with one of them, use `--theme`, for example `linutil --theme tokyo-night`, or `linutil --theme default` for the Linutil theme. The terminal is then not asked for its colours, and `t` leaves Terminal out.
 
 Themes need a truecolor terminal. On the Linux console and other terminals with fewer colours, Linutil keeps its basic colours and `t` shows a short note. If your terminal cannot draw the normal logo, `--theme compatible` selects the plain logo and basic colours.

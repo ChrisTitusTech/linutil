@@ -1,9 +1,9 @@
+use crate::terminal_colors::TerminalColors;
 use clap::ValueEnum;
 use ratatui::style::Color;
-#[cfg(not(test))]
 use std::sync::OnceLock;
 
-type Rgb = (u8, u8, u8);
+pub(crate) type Rgb = (u8, u8, u8);
 
 struct Palette {
     bg: Rgb,
@@ -157,8 +157,94 @@ const FLEXOKI: Palette = Palette {
     unfocused: (0x57, 0x56, 0x53),
 };
 
+/// The Terminal theme's colours, once the terminal has reported them.
+static TERMINAL: OnceLock<Palette> = OnceLock::new();
+
+impl Palette {
+    /// Terminals choose their colours for text on their own background, but often
+    /// fainter than a TUI needs, so each is raised to the contrast limits in the tests
+    /// below. Colours the terminal did not report come from the Linutil theme.
+    fn from_terminal(colors: TerminalColors) -> Option<Self> {
+        let bg = colors.background?;
+        let readable = |color: Option<Rgb>, linutil| raise(color.unwrap_or(linutil), bg, 4.5);
+        let text = raise(colors.text.unwrap_or(LINUTIL.text), bg, 6.5);
+        Some(Self {
+            bg,
+            text,
+            muted: raise(mix(bg, text, 0.6), bg, 4.5),
+            tab_unselected: fade_in(text, bg, 2.25),
+            flags: readable(colors.magenta, LINUTIL.flags),
+            success: readable(colors.green, LINUTIL.success),
+            info: readable(colors.cyan, LINUTIL.info),
+            selection: fade_in(text, bg, 1.35),
+            folders: readable(colors.yellow, LINUTIL.folders),
+            fail: readable(colors.red, LINUTIL.fail),
+            focused: readable(colors.blue, LINUTIL.focused),
+            unfocused: fade_in(text, bg, 2.0),
+        })
+    }
+}
+
+fn mix(from: Rgb, to: Rgb, amount: f64) -> Rgb {
+    let channel =
+        |from: u8, to: u8| (f64::from(from) + (f64::from(to) - f64::from(from)) * amount).round();
+    (
+        channel(from.0, to.0) as u8,
+        channel(from.1, to.1) as u8,
+        channel(from.2, to.2) as u8,
+    )
+}
+
+/// The WCAG contrast ratio, from 1 to 21.
+fn contrast(a: Rgb, b: Rgb) -> f64 {
+    let luminance = |(r, g, b): Rgb| {
+        let channel = |value: u8| {
+            let value = f64::from(value) / 255.0;
+            if value <= 0.03928 {
+                value / 12.92
+            } else {
+                ((value + 0.055) / 1.055).powf(2.4)
+            }
+        };
+        0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b)
+    };
+    let (a, b) = (luminance(a), luminance(b));
+    (a.max(b) + 0.05) / (a.min(b) + 0.05)
+}
+
+/// Whether dark text is easier to read on this background than light text.
+pub(crate) fn is_light(bg: Rgb) -> bool {
+    contrast((0, 0, 0), bg) > contrast((255, 255, 255), bg)
+}
+
+/// The first colour on the way from `from` to `to` that reaches `limit` on `bg`.
+fn first_with_contrast(from: Rgb, to: Rgb, bg: Rgb, limit: f64) -> Rgb {
+    (0..100)
+        .map(|step| mix(from, to, f64::from(step) / 100.0))
+        .find(|color| contrast(*color, bg) >= limit)
+        .unwrap_or(to)
+}
+
+/// Lightens a colour, or darkens it on a light background, until it is readable.
+fn raise(color: Rgb, bg: Rgb, limit: f64) -> Rgb {
+    let end = if is_light(bg) {
+        (0, 0, 0)
+    } else {
+        (255, 255, 255)
+    };
+    first_with_contrast(color, end, bg, limit)
+}
+
+/// The faintest blend of the text colour into the background that reaches `limit`.
+fn fade_in(text: Rgb, bg: Rgb, limit: f64) -> Rgb {
+    first_with_contrast(bg, text, bg, limit)
+}
+
 #[derive(Clone, Debug, PartialEq, Default, ValueEnum, Copy)]
 pub enum Theme {
+    /// The terminal's own colours, or the default theme where it does not report them
+    Terminal,
+    /// The Linutil theme
     #[default]
     Default,
     Compatible,
@@ -173,8 +259,10 @@ pub enum Theme {
 }
 
 /// The themes `t` goes through. Compatible is left out: it is for terminals that
-/// have no truecolor, where the others look the same as it does.
-const CYCLE: [Theme; 9] = [
+/// have no truecolor, where the others look the same as it does. Terminal is skipped
+/// unless Linutil started with it and the terminal reported its colours.
+const CYCLE: [Theme; 10] = [
+    Theme::Terminal,
     Theme::Default,
     Theme::Nord,
     Theme::TokyoNight,
@@ -221,6 +309,7 @@ pub fn truecolor() -> bool {
 impl Theme {
     pub const fn name(&self) -> &'static str {
         match self {
+            Self::Terminal => "Terminal",
             Self::Default => "Linutil",
             Self::Compatible => "Compatible",
             Self::Nord => "Nord",
@@ -234,8 +323,20 @@ impl Theme {
         }
     }
 
-    const fn palette(&self) -> &'static Palette {
+    /// Takes the Terminal theme's colours, and returns the theme to start with.
+    pub fn from_terminal(colors: TerminalColors) -> Self {
+        match Palette::from_terminal(colors) {
+            Some(palette) => {
+                TERMINAL.get_or_init(|| palette);
+                Self::Terminal
+            }
+            None => Self::Default,
+        }
+    }
+
+    fn palette(&self) -> &'static Palette {
         match self {
+            Self::Terminal => TERMINAL.get().unwrap_or(&LINUTIL),
             Self::Default | Self::Compatible => &LINUTIL,
             Self::Nord => &NORD,
             Self::TokyoNight => &TOKYO_NIGHT,
@@ -336,7 +437,11 @@ impl Theme {
 
     pub fn next(&mut self) {
         let position = CYCLE.iter().position(|theme| theme == self);
-        *self = CYCLE[position.map_or(0, |position| (position + 1) % CYCLE.len())];
+        let mut index = position.map_or(0, |position| (position + 1) % CYCLE.len());
+        if CYCLE[index] == Self::Terminal && TERMINAL.get().is_none() {
+            index += 1;
+        }
+        *self = CYCLE[index];
     }
 }
 
@@ -383,63 +488,97 @@ mod tests {
         );
     }
 
-    fn contrast(a: Rgb, b: Rgb) -> f64 {
-        let luminance = |(r, g, b): Rgb| {
-            let channel = |value: u8| {
-                let value = f64::from(value) / 255.0;
-                if value <= 0.03928 {
-                    value / 12.92
-                } else {
-                    ((value + 0.055) / 1.055).powf(2.4)
-                }
-            };
-            0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b)
-        };
-        let (a, b) = (luminance(a), luminance(b));
-        (a.max(b) + 0.05) / (a.min(b) + 0.05)
+    fn assert_readable(palette: &Palette, theme: &str) {
+        let bg = palette.bg;
+        assert!(contrast(palette.text, bg) >= 6.5, "{theme} text");
+        for (name, color) in [
+            ("muted", palette.muted),
+            ("flags", palette.flags),
+            ("success", palette.success),
+            ("info", palette.info),
+            ("folders", palette.folders),
+            ("fail", palette.fail),
+            ("focused", palette.focused),
+        ] {
+            assert!(contrast(color, bg) >= 4.45, "{theme} {name}");
+        }
+        assert!(contrast(palette.unfocused, bg) >= 1.95, "{theme} unfocused");
+        assert!(contrast(palette.selection, bg) >= 1.3, "{theme} selection");
+        let tab = contrast(palette.tab_unselected, bg);
+        assert!((2.2..=2.5).contains(&tab), "{theme} tab_unselected {tab}");
+        assert_ne!(palette.unfocused, palette.focused, "{theme} borders");
     }
 
     #[test]
     fn every_theme_stays_readable() {
         for theme in CYCLE {
-            let palette = theme.palette();
-            let bg = palette.bg;
-            assert!(contrast(palette.text, bg) >= 6.5, "{theme:?} text");
-            for (name, color) in [
-                ("muted", palette.muted),
-                ("flags", palette.flags),
-                ("success", palette.success),
-                ("info", palette.info),
-                ("folders", palette.folders),
-                ("fail", palette.fail),
-                ("focused", palette.focused),
-            ] {
-                assert!(contrast(color, bg) >= 4.45, "{theme:?} {name}");
-            }
-            assert!(
-                contrast(palette.unfocused, bg) >= 1.95,
-                "{theme:?} unfocused"
-            );
-            assert!(
-                contrast(palette.selection, bg) >= 1.3,
-                "{theme:?} selection"
-            );
-            let tab = contrast(palette.tab_unselected, bg);
-            assert!((2.2..=2.5).contains(&tab), "{theme:?} tab_unselected {tab}");
-            assert_ne!(palette.unfocused, palette.focused, "{theme:?} borders");
+            assert_readable(theme.palette(), theme.name());
         }
     }
 
     #[test]
-    fn t_goes_through_the_dark_themes_and_wraps() {
+    fn terminal_colors_are_kept_or_raised_until_readable() {
+        let nord = TerminalColors {
+            background: Some((0x2e, 0x34, 0x40)),
+            text: Some((0xd8, 0xde, 0xe9)),
+            red: Some((0xbf, 0x61, 0x6a)),
+            green: Some((0xa3, 0xbe, 0x8c)),
+            yellow: Some((0xeb, 0xcb, 0x8b)),
+            blue: Some((0x81, 0xa1, 0xc1)),
+            magenta: Some((0xb4, 0x8e, 0xad)),
+            cyan: Some((0x88, 0xc0, 0xd0)),
+        };
+        let palette = Palette::from_terminal(nord).unwrap();
+        assert_readable(&palette, "nord");
+        assert_eq!(Some(palette.bg), nord.background);
+        assert_eq!(Some(palette.text), nord.text);
+        assert_eq!(Some(palette.success), nord.green);
+        assert_ne!(Some(palette.fail), nord.red);
+
+        let light = TerminalColors {
+            background: Some((0xef, 0xf1, 0xf5)),
+            text: Some((0x4c, 0x4f, 0x69)),
+            red: Some((0xd2, 0x0f, 0x39)),
+            green: Some((0x40, 0xa0, 0x2b)),
+            yellow: Some((0xdf, 0x8e, 0x1d)),
+            blue: Some((0x1e, 0x66, 0xf5)),
+            magenta: Some((0xea, 0x76, 0xcb)),
+            cyan: Some((0x17, 0x92, 0x99)),
+        };
+        assert_readable(&Palette::from_terminal(light).unwrap(), "light");
+
+        for background in [(0, 0, 0), (0x16, 0x16, 0x16), (255, 255, 255)] {
+            let only_background = TerminalColors {
+                background: Some(background),
+                ..TerminalColors::default()
+            };
+            let palette = Palette::from_terminal(only_background).unwrap();
+            assert_readable(&palette, "background only");
+        }
+    }
+
+    #[test]
+    fn without_a_reported_background_the_linutil_theme_is_used() {
+        let colors = TerminalColors {
+            text: Some((255, 255, 255)),
+            ..TerminalColors::default()
+        };
+        assert_eq!(Theme::from_terminal(colors), Theme::Default);
+    }
+
+    #[test]
+    fn t_goes_through_the_themes_and_wraps() {
+        // No test stores reported colours, so Terminal is skipped.
+        let themes = &CYCLE[1..];
         let mut theme = Theme::Default;
-        for expected in CYCLE.iter().cycle().skip(1).take(CYCLE.len()) {
+        for expected in themes.iter().cycle().skip(1).take(themes.len()) {
             theme.next();
             assert_eq!(theme, *expected);
         }
         assert_eq!(theme, Theme::Default);
-        let mut theme = Theme::Compatible;
-        theme.next();
-        assert_eq!(theme, Theme::Default);
+        for mut theme in [Theme::Terminal, Theme::Compatible] {
+            theme.next();
+            assert_eq!(theme, Theme::Default);
+        }
     }
 }

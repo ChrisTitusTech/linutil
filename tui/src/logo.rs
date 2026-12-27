@@ -1,4 +1,4 @@
-use crate::theme::Theme;
+use crate::theme::{is_light, Theme};
 use image::{imageops::FilterType, RgbaImage};
 use ratatui::{prelude::*, widgets::Paragraph};
 
@@ -123,12 +123,20 @@ impl Logo {
 
     fn sextant_lines(&self, width: u16, height: u16, bg: [u8; 3]) -> Vec<Line<'static>> {
         let mut source = self.rgba.clone();
+        let light = is_light((bg[0], bg[1], bg[2]));
         for pixel in source.pixels_mut() {
             let peak = pixel.0[..3].iter().copied().max().unwrap_or(0);
+            let lowest = pixel.0[..3].iter().copied().min().unwrap_or(0);
             if peak <= 36 {
                 pixel.0[3] = 0;
             } else if peak < 68 {
                 pixel.0[3] = (u16::from(pixel.0[3]) * u16::from(peak - 36) / 32) as u8;
+            }
+            // The light grey half would disappear on a light background.
+            if light && peak - lowest < 40 {
+                for channel in &mut pixel.0[..3] {
+                    *channel = 255 - *channel;
+                }
             }
         }
         // The approved study fits the two wings independently. The source is

@@ -90,7 +90,7 @@ linutil --help
 | Flag | Description |
 |------|-------------|
 | `-c`, `--config <path>` | Path to a TOML config file (see [Automation](../automation/)) |
-| `-t`, `--theme <theme>` | Theme to start with: `default`, `compatible`, `nord`, `tokyo-night`, `one-dark`, `monochrome`, `lucent-orng`, `github`, `material` or `flexoki` |
+| `-t`, `--theme <theme>` | Theme to start with: `terminal` (the default), `default` (Linutil), `compatible`, `nord`, `tokyo-night`, `one-dark`, `monochrome`, `lucent-orng`, `github`, `material` or `flexoki` |
 | `-y`, `--skip-confirmation` | Skip the confirmation prompt before running commands |
 | `-s`, `--size-bypass` | Bypass the minimum terminal size check |
 | `-m`, `--mouse` | Enable mouse interaction |
