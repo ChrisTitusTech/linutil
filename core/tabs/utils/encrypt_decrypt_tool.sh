@@ -1,7 +1,10 @@
 #!/bin/sh -e
 
 . ../common-script.sh
-# Function to display the menu
+
+# PACKAGER and ESCALATION_TOOL are needed right below.
+checkEnv --no-aur
+
 printf "%b\n" "${YELLOW}Ensuring OpenSSL is installed...${RC}"
 
 # Install OpenSSL
@@ -14,7 +17,7 @@ if ! command_exists openssl; then
             "$ESCALATION_TOOL" "$PACKAGER" install -y openssl
             ;;
         zypper)
-            "$ESCALATION_TOOL" "$PACKAGER" install openssl
+            "$ESCALATION_TOOL" "$PACKAGER" --non-interactive install openssl
             ;;
         apk)
             "$ESCALATION_TOOL" "$PACKAGER" add openssl
@@ -29,6 +32,18 @@ if ! command_exists openssl; then
     esac
 fi
 
+# Function to read a password into PASSWORD without showing it
+read_password() {
+    printf "%b" "$1"
+    stty -echo
+    trap 'stty echo; exit 130' INT
+    read -r PASSWORD
+    trap - INT
+    stty echo
+    printf "\n"
+}
+
+# Function to display the menu
 show_menu() {
     printf "%b\n" "========================================================"
     printf "%b\n" " File/Directory Encryption/Decryption"
@@ -56,8 +71,13 @@ encrypt_file() {
     printf "%b" "Enter the path for the encrypted file or directory: "
     read -r OUTPUT_PATH
 
-    printf "%b" "Enter the encryption password: "
-    read -r PASSWORD
+    read_password "Enter the encryption password: "
+    FIRST_PASSWORD=$PASSWORD
+    read_password "Confirm the encryption password: "
+    if [ "$PASSWORD" != "$FIRST_PASSWORD" ]; then
+        printf "%b\n" "${RED}Passwords do not match.${RC}"
+        return
+    fi
 
     if [ -d "$INPUT_PATH" ]; then
         # Encrypt each file in the directory
@@ -66,7 +86,7 @@ encrypt_file() {
             OUTPUT_FILE="$OUTPUT_PATH/$REL_PATH.enc"
             mkdir -p "$(dirname "$OUTPUT_FILE")"
 
-            if openssl enc -aes-256-cbc -salt -pbkdf2 -in "$FILE" -out "$OUTPUT_FILE" -k "$PASSWORD"; then
+            if PASSWORD="$PASSWORD" openssl enc -aes-256-cbc -salt -pbkdf2 -in "$FILE" -out "$OUTPUT_FILE" -pass env:PASSWORD; then
                 printf "%b\n" "Encrypted: $OUTPUT_FILE"
             else
                 printf "%b\n" "Failed to encrypt: $FILE"
@@ -80,7 +100,7 @@ encrypt_file() {
         fi
         mkdir -p "$(dirname "$OUTPUT_PATH")"
 
-        if openssl enc -aes-256-cbc -salt -pbkdf2 -in "$INPUT_PATH" -out "$OUTPUT_PATH" -k "$PASSWORD"; then
+        if PASSWORD="$PASSWORD" openssl enc -aes-256-cbc -salt -pbkdf2 -in "$INPUT_PATH" -out "$OUTPUT_PATH" -pass env:PASSWORD; then
             printf "%b\n" "Encrypted: $OUTPUT_PATH"
         else
             printf "%b\n" "Failed to encrypt: $INPUT_PATH"
@@ -101,8 +121,7 @@ decrypt_file() {
     printf "%b" "Enter the path for the decrypted file or directory: "
     read -r OUTPUT_PATH
 
-    printf "%b" "Enter the decryption password: "
-    read -r PASSWORD
+    read_password "Enter the decryption password: "
 
     if [ -d "$INPUT_PATH" ]; then
         # Decrypt each file in the directory
@@ -111,7 +130,7 @@ decrypt_file() {
             OUTPUT_FILE="$OUTPUT_PATH/${REL_PATH%.enc}"
             mkdir -p "$(dirname "$OUTPUT_FILE")"
 
-            if openssl enc -aes-256-cbc -d -pbkdf2 -in "$FILE" -out "$OUTPUT_FILE" -k "$PASSWORD"; then
+            if PASSWORD="$PASSWORD" openssl enc -aes-256-cbc -d -pbkdf2 -in "$FILE" -out "$OUTPUT_FILE" -pass env:PASSWORD; then
                 printf "%b\n" "Decrypted: $OUTPUT_FILE"
             else
                 printf "%b\n" "Failed to decrypt: $FILE"
@@ -125,7 +144,7 @@ decrypt_file() {
         fi
         mkdir -p "$(dirname "$OUTPUT_PATH")"
 
-        if openssl enc -aes-256-cbc -d -pbkdf2 -in "$INPUT_PATH" -out "$OUTPUT_PATH" -k "$PASSWORD"; then
+        if PASSWORD="$PASSWORD" openssl enc -aes-256-cbc -d -pbkdf2 -in "$INPUT_PATH" -out "$OUTPUT_PATH" -pass env:PASSWORD; then
             printf "%b\n" "Decrypted: $OUTPUT_PATH"
         else
             printf "%b\n" "Failed to decrypt: $INPUT_PATH"
@@ -152,6 +171,4 @@ main(){
     done
 }
 
-checkEnv
-checkEscalationTool
 main
