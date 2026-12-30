@@ -3,7 +3,7 @@
 . ../../common-script.sh
 
 installBraveOrigin() {
-    if ! command_exists brave-origin && ! command_exists com.brave.Browser; then
+    if ! command_exists brave-origin; then
         printf "%b\n" "${YELLOW}Installing Brave Origin...${RC}"
         if command_exists rpm-ostree; then
             "$ESCALATION_TOOL" curl -fsSLo /etc/yum.repos.d/brave-browser.repo https://brave-browser-rpm-release.s3.brave.com/brave-browser.repo
@@ -17,12 +17,18 @@ installBraveOrigin() {
                     "$ESCALATION_TOOL" "$PACKAGER" install -y brave-origin
                     ;;
                 dnf)
-                    "$ESCALATION_TOOL" "$PACKAGER" install -y dnf-plugins-core
-                    if command_exists dnf5; then
-                        "$ESCALATION_TOOL" dnf5 config-manager addrepo --from-repofile=https://brave-browser-rpm-release.s3.brave.com/brave-browser.repo
-                    else
-                        "$ESCALATION_TOOL" "$PACKAGER" config-manager --add-repo https://brave-browser-rpm-release.s3.brave.com/brave-browser.repo
-                    fi
+                    case "$("$PACKAGER" --version | head -n 1)" in
+                        dnf5* | 5.*)
+                            if [ ! -f /etc/yum.repos.d/brave-browser.repo ]; then
+                                "$ESCALATION_TOOL" "$PACKAGER" install -y dnf5-plugins
+                                "$ESCALATION_TOOL" "$PACKAGER" config-manager addrepo --from-repofile=https://brave-browser-rpm-release.s3.brave.com/brave-browser.repo
+                            fi
+                            ;;
+                        *)
+                            "$ESCALATION_TOOL" "$PACKAGER" install -y dnf-plugins-core
+                            "$ESCALATION_TOOL" "$PACKAGER" config-manager --add-repo https://brave-browser-rpm-release.s3.brave.com/brave-browser.repo
+                            ;;
+                    esac
                     "$ESCALATION_TOOL" "$PACKAGER" install -y brave-origin
                     ;;
                 zypper)
@@ -41,39 +47,6 @@ installBraveOrigin() {
         fi
     else
         printf "%b\n" "${GREEN}Brave Origin is already installed.${RC}"
-    fi
-}
-
-uninstallBraveOrigin() {
-    if command_exists brave-origin || command_exists com.brave.Browser; then
-        printf "%b\n" "${YELLOW}Uninstalling Brave Origin...${RC}"
-        if command_exists rpm-ostree; then
-            "$ESCALATION_TOOL" rpm-ostree uninstall brave-origin
-        else
-            case "$PACKAGER" in
-                apt-get|nala)
-                    "$ESCALATION_TOOL" "$PACKAGER" purge --autoremove -y brave-origin
-                    "$ESCALATION_TOOL" rm -f /etc/apt/sources.list.d/brave-browser-release.sources
-                    "$ESCALATION_TOOL" rm -f /usr/share/keyrings/brave-browser-archive-keyring.gpg
-                    ;;
-                dnf)
-                    "$ESCALATION_TOOL" "$PACKAGER" remove -y brave-origin
-                    "$ESCALATION_TOOL" rm -f /etc/yum.repos.d/brave-browser.repo
-                    ;;
-                zypper)
-                    "$ESCALATION_TOOL" "$PACKAGER" --non-interactive remove brave-origin
-                    ;;
-                pacman)
-                    "$ESCALATION_TOOL" "$PACKAGER" -Rns --noconfirm brave-origin-bin
-                    ;;
-                *)
-                    printf "%b\n" "${YELLOW}Automatic uninstall not supported for your distro.${RC}"
-                    printf "%b\n" "${YELLOW}Please use your package manager to remove brave-origin manually.${RC}"
-                    ;;
-            esac
-        fi
-    else
-        printf "%b\n" "${GREEN}Brave Origin is not installed.${RC}"
     fi
 }
 
