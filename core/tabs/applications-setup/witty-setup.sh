@@ -63,7 +63,7 @@ installWitty() {
     curl -fSL -o "${tmp_dir}/${asset}" "$url"
 
     printf "%s  %s\n" "$expected_sha256" "${tmp_dir}/${asset}" | sha256sum -c -
-    tar -xzf "${tmp_dir}/${asset}" -C "$tmp_dir"
+    (umask 022; tar -xzf "${tmp_dir}/${asset}" -C "$tmp_dir")
 
     missing_libs=$(LD_LIBRARY_PATH="${tmp_dir}/witty/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" ldd "${tmp_dir}/witty/bin/witty" 2>&1 | grep 'not found' || true)
     if [ -n "$missing_libs" ]; then
