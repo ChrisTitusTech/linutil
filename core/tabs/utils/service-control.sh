@@ -112,10 +112,14 @@ view_started_services() {
 
 # Function to add a new service
 add_service() {
+    # Other menu actions leave their service name behind. Reusing it here
+    # would skip the prompt and overwrite that service.
+    SERVICE_NAME=""
     while [ -z "$SERVICE_NAME" ]; do
         printf "%b" "Enter the name of the new service (e.g., my_service): "
         read -r SERVICE_NAME
-        if "$ESCALATION_TOOL" systemctl list-units --type=service --all --no-legend | grep -q "$SERVICE_NAME.service"; then
+        # Unlike list-units, this also finds services that are not loaded.
+        if [ -n "$SERVICE_NAME" ] && "$ESCALATION_TOOL" systemctl cat "$SERVICE_NAME.service" >/dev/null 2>&1; then
             printf "%b\n" "${GREEN}Service already exists.${RC}"
             SERVICE_NAME=""
         fi
