@@ -428,6 +428,13 @@ data = "command_exists"
 values = ["linutil"]
 
 [[data]]
+name = "ML4W Dotfiles"
+description = "Installs the ML4W Dotfiles Installer and sets up the ML4W OS Hyprland configuration (Stable or Rolling) with backup support on Arch, Fedora, Ubuntu, and openSUSE."
+script = "ml4w-dotfiles.sh"
+task_list = "I FM MP"
+multi_select = false
+
+[[data]]
 name = "Noctalia Shell"
 description = "Noctalia is a native Wayland desktop shell for people who want a polished, configurable Linux desktop without stitching together a separate bar, launcher, notification daemon, lock screen, wallpaper tool, and settings UI."
 script = "noctalia-shell.sh"
