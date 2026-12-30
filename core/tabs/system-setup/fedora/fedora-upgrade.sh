@@ -2,10 +2,34 @@
 
 . ../../common-script.sh
 
-current_version=$(rpm -E '%{fedora}')
-next_version=$((current_version + 1))
-
 update() {
+    case "$PACKAGER" in
+        dnf)
+            ;;
+        *)
+            printf "%b\n" "${RED}Unsupported package manager: $PACKAGER.${RC}"
+            exit 1
+            ;;
+    esac
+
+    if ! command_exists rpm; then
+        printf "%b\n" "${RED}rpm is required to determine the Fedora version.${RC}"
+        exit 1
+    fi
+
+    if ! current_version=$(rpm -E '%{fedora}'); then
+        printf "%b\n" "${RED}Failed to query Fedora version via rpm.${RC}"
+        exit 1
+    fi
+
+    case "$current_version" in
+        '' | *[!0-9]*)
+            printf "%b\n" "${RED}Unable to determine Fedora version (got: $current_version).${RC}"
+            exit 1
+            ;;
+    esac
+    next_version=$((current_version + 1))
+
     printf "%b\n" "${YELLOW}Make sure your system is fully updated; if not, update it first and reboot once.${RC}"
     printf "%b\n" "${CYAN}Your current Fedora version is $current_version.${RC}"
     printf "%b\n" "${CYAN}The next available version is $next_version.${RC}"
@@ -25,10 +49,17 @@ update() {
                 return
             fi
 
-            if ! "$ESCALATION_TOOL" "$PACKAGER" install dnf-plugin-system-upgrade -y; then
-                printf "%b\n" "${RED}Failed to install dnf-plugin-system-upgrade.${RC}"
-                exit 1
-            fi
+            case "$("$PACKAGER" --version | head -n 1)" in
+                dnf5* | 5.*)
+                    # system-upgrade is built into core dnf5.
+                    ;;
+                *)
+                    if ! "$ESCALATION_TOOL" "$PACKAGER" install dnf-plugin-system-upgrade -y; then
+                        printf "%b\n" "${RED}Failed to install dnf-plugin-system-upgrade.${RC}"
+                        exit 1
+                    fi
+                    ;;
+            esac
 
             if ! "$ESCALATION_TOOL" "$PACKAGER" system-upgrade download --releasever="$next_version" -y ; then
                 printf "%b\n" "${RED}Failed to download the upgrade packages.${RC}"
