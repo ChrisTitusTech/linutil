@@ -462,6 +462,29 @@ data = "command_exists"
 values = ["pacman"]
 
 [[data]]
+name = "Witty"
+description = "Witty is a native, GPU-accelerated terminal emulator written in V with Ghostty config compatibility, shell integration, and built-in headless automation support."
+script = "witty-setup.sh"
+task_list = "I"
+
+[[data.preconditions]]
+matches = false
+data = { containing_file = "/etc/os-release" }
+values = ["ID=alpine"]
+
+[[data]]
+name = "Witty Uninstall"
+description = "Removes Witty terminal emulator and its installed system files while preserving user configuration under ~/.config/witty."
+script = "witty-uninstall.sh"
+task_list = "RP"
+multi_select = false
+
+[[data.preconditions]]
+matches = true
+data = "command_exists"
+values = ["witty"]
+
+[[data]]
 name = "ZSH Prompt"
 description = "The Z shell is a Unix shell that can be used as an interactive login shell and as a command interpreter for shell scripting. Zsh is an extended Bourne shell with many improvements, including some features of Bash, ksh, and tcsh. This command installs ZSH prompt and provides basic configuration."
 script = "zsh-setup.sh"
