@@ -13,6 +13,7 @@ mod script_preview;
 mod stars;
 mod state;
 mod system_info;
+mod terminal_colors;
 mod theme;
 
 #[cfg(feature = "tips")]
@@ -38,6 +39,8 @@ use std::{
     sync::atomic::Ordering,
     time::{Duration, Instant},
 };
+use terminal_colors::{LateReplies, TerminalColors};
+use theme::Theme;
 
 fn main() -> Result<()> {
     let args = Args::parse();
@@ -50,10 +53,18 @@ fn main() -> Result<()> {
     let mut state = AppState::new(args.clone());
 
     enable_raw_mode()?;
+    let mut late_replies = LateReplies::none();
+    if args.theme == Theme::Terminal {
+        let mut colors = TerminalColors::default();
+        if theme::truecolor() {
+            (colors, late_replies) = terminal_colors::query();
+        }
+        state.set_theme(Theme::from_terminal(colors));
+    }
     let mut terminal = Terminal::new(CrosstermBackend::new(stdout()))?;
     terminal.clear()?;
 
-    let result = run(&mut terminal, &mut state, args.intro);
+    let result = run(&mut terminal, &mut state, args.intro, late_replies);
 
     // restore terminal
     disable_raw_mode()?;
@@ -71,6 +82,7 @@ fn run(
     terminal: &mut Terminal<CrosstermBackend<Stdout>>,
     state: &mut AppState,
     show_intro: bool,
+    mut late_replies: LateReplies,
 ) -> Result<()> {
     let mut intro = show_intro.then(Instant::now);
     loop {
@@ -86,6 +98,22 @@ fn run(
         }
         // Wait for an event
         if !event::poll(Duration::from_millis(if intro.is_some() { 33 } else { 10 }))? {
+            let expired = late_replies.drain_expired();
+            if !expired.is_empty() {
+                for key in expired {
+                    if intro.take().is_some() {
+                        terminal.draw(|frame| state.draw(frame))?;
+                        continue;
+                    }
+                    if !state.handle_key(&key) {
+                        return Ok(());
+                    }
+                }
+                if intro.is_none() {
+                    terminal.draw(|frame| state.draw(frame))?;
+                }
+                continue;
+            }
             if intro.is_some() {
                 continue;
             }
@@ -106,13 +134,20 @@ fn run(
                     continue;
                 }
 
-                if intro.take().is_some() {
-                    terminal.draw(|frame| state.draw(frame))?;
+                let keys = late_replies.filter(key);
+                if keys.is_empty() {
                     continue;
                 }
 
-                if !state.handle_key(&key) {
-                    return Ok(());
+                for key in keys {
+                    if intro.take().is_some() {
+                        terminal.draw(|frame| state.draw(frame))?;
+                        continue;
+                    }
+
+                    if !state.handle_key(&key) {
+                        return Ok(());
+                    }
                 }
             }
             Event::Mouse(_) if intro.is_some() => continue,

@@ -1,4 +1,4 @@
-use crate::theme::{supports_truecolor, Theme};
+use crate::theme::{is_light, supports_truecolor, Theme};
 use ratatui::{buffer::Buffer, layout::Rect, style::Color};
 use std::time::{Duration, Instant};
 
@@ -96,6 +96,7 @@ impl Starfield {
             self.stars = place_stars(area, logo);
             self.geometry = Some((area, logo));
         }
+        let light = is_light(background);
         for star in &self.stars {
             let cell = &mut buffer[(star.x, star.y)];
             if cell.symbol() != " "
@@ -110,7 +111,10 @@ impl Starfield {
             if glow < 0.04 {
                 continue;
             }
-            let tint = TINTS[((star.hash >> 11) % 3) as usize];
+            let mut tint = TINTS[((star.hash >> 11) % 3) as usize];
+            if light {
+                tint = (255 - tint.0, 255 - tint.1, 255 - tint.2);
+            }
             let blend =
                 |a: u8, b: u8| (f64::from(a) + (f64::from(b) - f64::from(a)) * glow).round() as u8;
             cell.set_char(star.glyph).set_fg(Color::Rgb(

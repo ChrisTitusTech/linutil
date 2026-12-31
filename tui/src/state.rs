@@ -145,6 +145,10 @@ impl AppState {
         state
     }
 
+    pub fn set_theme(&mut self, theme: Theme) {
+        self.theme = theme;
+    }
+
     fn apply_config(&mut self, config_values: ConfigValues) {
         self.skip_confirmation = self.skip_confirmation || config_values.skip_confirmation;
         self.size_bypass = self.size_bypass || config_values.size_bypass;

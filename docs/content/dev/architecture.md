@@ -252,6 +252,10 @@ The TUI is rendered by `AppState::draw()` and divided into these regions:
 
 The command list also holds a dim, fixed CTT logo (`tui/src/watermark.rs`), drawn in Braille in the list's blank cells only, so it never covers text. In Script Preview it keeps the same panel-centered position and size and is drawn after the code, within the code viewport's blank cells, leaving the line-number gutter, header, and footer untouched. It is hidden where the stars are unavailable (the Linux console and terminals without truecolor) and on the Compatible theme.
 
+### Terminal Theme
+
+At startup, `tui/src/terminal_colors.rs` asks the terminal for its background, text and ANSI colours 1–6 (OSC 11, 10 and 4), followed by a device attributes request. Terminals generally answer that last request, so its reply ends the wait even when colours are not supported. A silent terminal is given up on after one second. `Palette::from_terminal` in `tui/src/theme.rs` builds the theme and raises each colour to the same contrast limits the other themes are tested against, as far as a mid-grey background allows. Answers that arrive after the wait are kept away from the shortcuts for five seconds; GNU Screen, for example, answers the last request before it passes on the colours, so the Linutil theme is used there. Without a reported background, or without truecolor, Linutil uses the Linutil theme.
+
 ### Focus State Machine
 
 `AppState` tracks a `Focus` enum:
