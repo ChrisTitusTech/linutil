@@ -1,6 +1,7 @@
 #!/bin/sh -e
 
 . ../../common-script.sh
+. ./nvidia-common.sh
 
 LIBVA_DIR="$HOME/.local/share/linutil/libva"
 MPV_CONF="$HOME/.config/mpv/mpv.conf"
@@ -25,16 +26,6 @@ installDeps() {
             printf "%b\n" "${YELLOW}Continuing...${RC}"
         fi    
     done
-}
-
-checkNvidiaHardware() {
-    # Refer https://nouveau.freedesktop.org/CodeNames.html for model code names
-    model=$(lspci -k | grep -A 2 -E "(VGA|3D)" | grep NVIDIA | sed 's/.*Corporation //;s/ .*//' | cut -c 1-2)
-    case "$model" in
-        GM | GP | GV) return 1 ;;
-        TU | GA | AD | GB) return 0 ;;
-        *) printf "%b\n" "${RED}Unsupported hardware." && exit 1 ;;
-    esac
 }
 
 checkIbtSupport() {
@@ -216,17 +207,22 @@ setupHardwareAcceleration() {
 }
 
 installDriver() {
-    # Arch only ships the open kernel modules now (Turing and newer). Maxwell, Pascal and Volta need the 580xx branch from the AUR.
-    # Refer https://archlinux.org/news/nvidia-590-driver-drops-pascal-support-main-packages-switch-to-open-kernel-modules/
-    if checkNvidiaHardware; then
-        printf "%b\n" "${YELLOW}Installing nvidia open kernel modules...${RC}"
-        installDeps
-        "$ESCALATION_TOOL" "$PACKAGER" -S --needed --noconfirm nvidia-open-dkms nvidia-utils
-    else
-        printf "%b\n" "${YELLOW}Installing nvidia 580xx legacy driver...${RC}"
-        installDeps
-        "$AUR_HELPER" -S --needed --noconfirm nvidia-580xx-dkms nvidia-580xx-utils
-    fi
+    case "$(nvidiaDriverBranch "$(lspci | grep -E 'VGA|3D')")" in
+        open)
+            printf "%b\n" "${YELLOW}Installing nvidia open kernel modules...${RC}"
+            installDeps
+            "$ESCALATION_TOOL" "$PACKAGER" -S --needed --noconfirm nvidia-open-dkms nvidia-utils
+            ;;
+        580xx)
+            printf "%b\n" "${YELLOW}Installing nvidia 580xx legacy driver...${RC}"
+            installDeps
+            installNvidia580xx
+            ;;
+        *)
+            printf "%b\n" "${RED}Unsupported hardware.${RC}"
+            exit 1
+            ;;
+    esac
 
     if checkIbtSupport; then
         setKernelParam "ibt=off"

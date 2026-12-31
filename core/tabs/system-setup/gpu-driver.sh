@@ -2,6 +2,7 @@
 # shellcheck disable=SC2086
 
 . ../common-script.sh
+. ./arch/nvidia-common.sh
 
 gpu_lines=""
 gpu_vendor=""
@@ -54,15 +55,14 @@ detect_gpus() {
 install_nvidia() {
     case "$PACKAGER" in
         pacman)
-            # Arch only ships the open kernel modules now, which need Turing or newer.
-            if printf "%s\n" "$gpu_lines" | grep -Eq "NVIDIA Corporation (TU|GA|AD|GB)"; then
-                "$ESCALATION_TOOL" "$PACKAGER" -S --needed --noconfirm nvidia-open-dkms nvidia-utils nvidia-settings
-            elif printf "%s\n" "$gpu_lines" | grep -Eq "NVIDIA Corporation (GM|GP|GV)"; then
-                "$AUR_HELPER" -S --needed --noconfirm nvidia-580xx-dkms nvidia-580xx-utils
-            else
-                printf "%b\n" "${YELLOW}This NVIDIA GPU is not supported by the current or 580xx drivers.${RC}"
-                return 1
-            fi
+            case "$(nvidiaDriverBranch "$gpu_lines")" in
+                open) "$ESCALATION_TOOL" "$PACKAGER" -S --needed --noconfirm nvidia-open-dkms nvidia-utils nvidia-settings ;;
+                580xx) installNvidia580xx ;;
+                *)
+                    printf "%b\n" "${YELLOW}No single NVIDIA driver supports the detected hardware.${RC}"
+                    return 1
+                    ;;
+            esac
             ;;
         apt-get | nala)
             "$ESCALATION_TOOL" "$PACKAGER" update
