@@ -107,7 +107,8 @@ task_list = "PFM RP"
 name = "Virtualization"
 description = "QEMU, Libvirt, Virt-Manager installation and configuration."
 script = "arch/virtualization.sh"
-task_list = "FM I SS RP"
+task_list = "PFM I MP SS"
+multi_select = false
 
 [[data.entries]]
 name = "Yay AUR Helper"
