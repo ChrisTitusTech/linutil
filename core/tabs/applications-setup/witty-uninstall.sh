@@ -29,7 +29,6 @@ uninstallWitty() {
     fi
 
     "$ESCALATION_TOOL" rm -f \
-        /usr/local/bin/witty \
         /usr/local/bin/wittyclient \
         /usr/local/lib/libwitty-vt.so \
         /usr/local/lib/libwitty-vt.so.0 \
@@ -68,6 +67,8 @@ uninstallWitty() {
         "$ESCALATION_TOOL" rm -f "$mo"
     done
 
+    "$ESCALATION_TOOL" rm -f /usr/local/bin/witty
+
     if command_exists ldconfig; then
         "$ESCALATION_TOOL" ldconfig
     fi
@@ -83,5 +84,5 @@ uninstallWitty() {
     printf "%b\n" "${GREEN}Witty has been uninstalled. User configuration in ~/.config/witty was preserved.${RC}"
 }
 
-checkEnv
+checkEnv --no-aur
 uninstallWitty
