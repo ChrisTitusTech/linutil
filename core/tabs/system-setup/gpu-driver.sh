@@ -39,11 +39,11 @@ detect_gpus() {
         exit 1
     fi
 
-    if printf "%s\n" "$gpu_lines" | grep -qi "nvidia"; then
+    if printf "%s\n" "$gpu_lines" | grep -q "NVIDIA"; then
         gpu_vendor="nvidia"
-    elif printf "%s\n" "$gpu_lines" | grep -Eqi "amd|advanced micro devices|ati"; then
+    elif printf "%s\n" "$gpu_lines" | grep -Eq "AMD|Advanced Micro Devices|ATI"; then
         gpu_vendor="amd"
-    elif printf "%s\n" "$gpu_lines" | grep -qi "intel"; then
+    elif printf "%s\n" "$gpu_lines" | grep -q "Intel"; then
         gpu_vendor="intel"
     else
         printf "%b\n" "${RED}Detected GPU is currently unsupported by this script.${RC}"
