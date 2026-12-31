@@ -22,12 +22,45 @@ installBaseDeps() {
         apt-get | nala)
             "$ESCALATION_TOOL" "$PACKAGER" update
             "$ESCALATION_TOOL" "$PACKAGER" install -y git make curl jq
+            ensureUbuntuGum
             ;;
         *)
             printf "%b\n" "${RED}ML4W Dotfiles supports Arch (pacman), Fedora (dnf), Ubuntu (apt-get/nala), and openSUSE (zypper). Unsupported package manager: ${PACKAGER}.${RC}"
             exit 1
             ;;
     esac
+}
+
+ensureUbuntuGum() {
+    if command_exists gum; then
+        return 0
+    fi
+
+    if apt-cache show gum > /dev/null 2>&1; then
+        "$ESCALATION_TOOL" "$PACKAGER" install -y gum
+        return 0
+    fi
+
+    printf "%b\n" "${YELLOW}Adding Charm APT repository for gum...${RC}"
+    "$ESCALATION_TOOL" "$PACKAGER" install -y ca-certificates gnupg
+
+    if [ ! -s /etc/apt/keyrings/charm.gpg ]; then
+        CHARM_TMP_DIR=$(mktemp -d -t charm-gpg-XXXXXX)
+        trap 'rm -rf "$CHARM_TMP_DIR"' EXIT INT TERM
+        "$ESCALATION_TOOL" mkdir -p /etc/apt/keyrings
+        curl -fsSL --retry 3 --retry-delay 2 https://repo.charm.sh/apt/gpg.key -o "$CHARM_TMP_DIR/charm.asc"
+        gpg --batch --dearmor -o "$CHARM_TMP_DIR/charm.gpg" "$CHARM_TMP_DIR/charm.asc"
+        "$ESCALATION_TOOL" install -m 0644 "$CHARM_TMP_DIR/charm.gpg" /etc/apt/keyrings/charm.gpg
+        rm -rf "$CHARM_TMP_DIR"
+        trap - EXIT INT TERM
+    fi
+
+    if [ ! -s /etc/apt/sources.list.d/charm.list ]; then
+        printf "%s\n" "deb [signed-by=/etc/apt/keyrings/charm.gpg] https://repo.charm.sh/apt/ * *" | "$ESCALATION_TOOL" tee /etc/apt/sources.list.d/charm.list > /dev/null
+    fi
+
+    "$ESCALATION_TOOL" "$PACKAGER" update
+    "$ESCALATION_TOOL" "$PACKAGER" install -y gum
 }
 
 installDotfilesInstaller() {
@@ -65,9 +98,12 @@ installDotfilesInstaller() {
 runProfile() {
     PROFILE_URL="$1"
     PROFILE_NAME="$2"
+    if ! command_exists sudo; then
+        printf "%b\n" "${RED}ml4w-dotfiles-installer requires sudo to install profile packages. Please install sudo and try again.${RC}"
+        exit 1
+    fi
     printf "%b\n" "${YELLOW}Launching ML4W Dotfiles Installer (${PROFILE_NAME})...${RC}"
     ml4w-dotfiles-installer --install "$PROFILE_URL"
-    printf "%b\n" "${GREEN}ML4W Dotfiles setup finished.${RC}"
 }
 
 main() {
@@ -101,5 +137,11 @@ main() {
     esac
 }
 
-checkEnv --no-aur
+checkArch
+checkEscalationTool
+checkCommandRequirements "groups $ESCALATION_TOOL"
+checkPackageManager 'nala apt-get dnf pacman zypper'
+checkCurrentDirectoryWritable
+checkSuperUser
+checkDistro
 main
