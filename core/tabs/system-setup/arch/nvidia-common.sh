@@ -47,17 +47,36 @@ installKernelHeaders() {
     done
 }
 
+# DKMS runs in a pacman hook, and pacman succeeds even if the module does not build.
+isNvidia580xxModuleBuilt() {
+    for modules in /usr/lib/modules/*/; do
+        [ -f "${modules}pkgbase" ] || continue
+        case "$(modinfo -k "$(basename "$modules")" -F version nvidia 2>/dev/null)" in
+            580.*) ;;
+            *) return 1 ;;
+        esac
+    done
+}
+
 # Usage: buildAurPackage <directory> <pkgbase>
 buildAurPackage() {
     git clone --depth=1 "https://aur.archlinux.org/$2.git" "$1/$2" &&
-        (cd "$1/$2" && PKGDEST="$1" makepkg -s --noconfirm)
+        (cd "$1/$2" && PKGDEST="$1" makepkg -s --noconfirm --nosign)
 }
 
 # Arch only ships the open kernel modules now (Turing and newer). Maxwell, Pascal and Volta need the 580xx branch from the AUR.
 # Refer https://archlinux.org/news/nvidia-590-driver-drops-pascal-support-main-packages-switch-to-open-kernel-modules/
 installNvidia580xx() {
     if "$PACKAGER" -Qq nvidia-580xx-dkms >/dev/null 2>&1; then
-        printf "%b\n" "${GREEN}The nvidia 580xx driver is already installed.${RC}"
+        if ! isNvidia580xxModuleBuilt; then
+            printf "%b\n" "${YELLOW}Building the missing nvidia 580xx module...${RC}"
+            installKernelHeaders || return 1
+            for modules in /usr/lib/modules/*/; do
+                [ -f "${modules}pkgbase" ] || continue
+                "$ESCALATION_TOOL" dkms autoinstall -k "$(basename "$modules")" || true
+            done
+        fi
+        checkNvidia580xxModule
         return 0
     fi
 
@@ -72,8 +91,19 @@ installNvidia580xx() {
 
     if [ "$status" -ne 0 ]; then
         printf "%b\n" "${RED}Failed to install the nvidia 580xx driver. The installed driver was not changed.${RC}"
+        return 1
     fi
-    return "$status"
+    checkNvidia580xxModule
+}
+
+# Exits instead of returning, because callers report a failure as "no changes".
+checkNvidia580xxModule() {
+    if ! isNvidia580xxModuleBuilt; then
+        printf "%b\n" "${RED}The nvidia 580xx packages are installed, but the kernel module failed to build.${RC}"
+        printf "%b\n" "${RED}Do not reboot yet. Check /var/lib/dkms/nvidia/*/build/make.log, then run this script again.${RC}"
+        exit 1
+    fi
+    printf "%b\n" "${GREEN}The nvidia 580xx driver is installed.${RC}"
 }
 
 replaceWithNvidia580xx() {
@@ -83,12 +113,14 @@ replaceWithNvidia580xx() {
     if "$PACKAGER" -Qq opencl-nvidia >/dev/null 2>&1; then
         set -- "$@" "$1"/opencl-nvidia-580xx-[0-9]*.pkg.tar*
     fi
-    if "$PACKAGER" -Qq lib32-nvidia-utils >/dev/null 2>&1; then
+    if "$PACKAGER" -Qq | grep -Eqx 'lib32-(nvidia-utils|opencl-nvidia)'; then
         buildAurPackage "$1" lib32-nvidia-580xx-utils || return 1
+    fi
+    if "$PACKAGER" -Qq lib32-nvidia-utils >/dev/null 2>&1; then
         set -- "$@" "$1"/lib32-nvidia-580xx-utils-[0-9]*.pkg.tar*
-        if "$PACKAGER" -Qq lib32-opencl-nvidia >/dev/null 2>&1; then
-            set -- "$@" "$1"/lib32-opencl-nvidia-580xx-[0-9]*.pkg.tar*
-        fi
+    fi
+    if "$PACKAGER" -Qq lib32-opencl-nvidia >/dev/null 2>&1; then
+        set -- "$@" "$1"/lib32-opencl-nvidia-580xx-[0-9]*.pkg.tar*
     fi
     shift
 
