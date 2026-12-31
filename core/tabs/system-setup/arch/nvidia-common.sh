@@ -5,7 +5,7 @@
 # Prints the driver that supports every NVIDIA GPU in the given lspci lines: open, 580xx or unsupported.
 # Refer https://nouveau.freedesktop.org/CodeNames.html for model code names
 nvidiaDriverBranch() {
-    models=$(printf "%s\n" "$1" | sed -n 's/.*NVIDIA Corporation \([[:upper:]][[:upper:]]\).*/\1/p')
+    models=$(printf "%s\n" "$1" | sed -n 's/.*NVIDIA Corporation \([^ ]*\).*/\1/p')
     legacy=false
     blackwell=false
 
@@ -13,9 +13,9 @@ nvidiaDriverBranch() {
 
     for model in $models; do
         case "$model" in
-            GM | GP | GV) legacy=true ;;
-            TU | GA | AD) ;;
-            GB) blackwell=true ;;
+            GM[0-9]* | GP[0-9]* | GV[0-9]*) legacy=true ;;
+            TU[0-9]* | GA[0-9]* | AD[0-9]*) ;;
+            GB[0-9]*) blackwell=true ;;
             *) echo "unsupported"; return 0 ;;
         esac
     done
@@ -30,35 +30,69 @@ nvidiaDriverBranch() {
     fi
 }
 
+# DKMS can only build the module for kernels that have their headers installed.
+installKernelHeaders() {
+    for modules in /usr/lib/modules/*/; do
+        [ -f "${modules}pkgbase" ] || continue
+        [ -e "${modules}build/Makefile" ] && continue
+
+        headers="$(cat "${modules}pkgbase")-headers"
+        printf "%b\n" "${CYAN}Installing ${headers}...${RC}"
+        "$ESCALATION_TOOL" "$PACKAGER" -S --needed --noconfirm "$headers" || true
+
+        if [ ! -e "${modules}build/Makefile" ]; then
+            printf "%b\n" "${RED}No matching headers for the kernel in ${modules}. Update your system, reboot and try again.${RC}"
+            return 1
+        fi
+    done
+}
+
+# Usage: buildAurPackage <directory> <pkgbase>
+buildAurPackage() {
+    git clone --depth=1 "https://aur.archlinux.org/$2.git" "$1/$2" &&
+        (cd "$1/$2" && PKGDEST="$1" makepkg -s --noconfirm)
+}
+
 # Arch only ships the open kernel modules now (Turing and newer). Maxwell, Pascal and Volta need the 580xx branch from the AUR.
 # Refer https://archlinux.org/news/nvidia-590-driver-drops-pascal-support-main-packages-switch-to-open-kernel-modules/
 installNvidia580xx() {
-    legacy_packages="nvidia-580xx-dkms nvidia-580xx-utils"
+    if "$PACKAGER" -Qq nvidia-580xx-dkms >/dev/null 2>&1; then
+        printf "%b\n" "${GREEN}The nvidia 580xx driver is already installed.${RC}"
+        return 0
+    fi
 
-    # The official packages conflict with 580xx and have to go first.
-    official_packages=$("$PACKAGER" -Qq | grep -Ex 'nvidia(-open)?(-dkms|-lts)?|nvidia-utils|opencl-nvidia|lib32-nvidia-utils|lib32-opencl-nvidia|linux-.*-nvidia(-open)?' || true)
+    "$ESCALATION_TOOL" "$PACKAGER" -S --needed --noconfirm base-devel git || return 1
+    installKernelHeaders || return 1
 
-    for package in $official_packages; do
-        case "$package" in
-            opencl-nvidia) legacy_packages="$legacy_packages opencl-nvidia-580xx" ;;
-            lib32-nvidia-utils) legacy_packages="$legacy_packages lib32-nvidia-580xx-utils" ;;
-            lib32-opencl-nvidia) legacy_packages="$legacy_packages lib32-opencl-nvidia-580xx" ;;
-        esac
-    done
+    mkdir -p "$HOME/.cache" || return 1
+    build_dir=$(mktemp -d "$HOME/.cache/linutil-nvidia.XXXXXX") || return 1
+    status=0
+    replaceWithNvidia580xx "$build_dir" || status=1
+    rm -rf "$build_dir"
 
-    if [ -n "$official_packages" ]; then
-        printf "%b\n" "${YELLOW}Removing the official NVIDIA packages, they do not support this GPU...${RC}"
-        # -dd keeps packages that need nvidia-utils, nvidia-580xx-utils provides it again.
-        # shellcheck disable=SC2086
-        if ! "$ESCALATION_TOOL" "$PACKAGER" -Rdd --noconfirm $official_packages; then
-            printf "%b\n" "${RED}Failed to remove the official NVIDIA packages. Aborting.${RC}"
-            return 1
+    if [ "$status" -ne 0 ]; then
+        printf "%b\n" "${RED}Failed to install the nvidia 580xx driver. The installed driver was not changed.${RC}"
+    fi
+    return "$status"
+}
+
+replaceWithNvidia580xx() {
+    buildAurPackage "$1" nvidia-580xx-utils || return 1
+    set -- "$1" "$1"/nvidia-580xx-dkms-[0-9]*.pkg.tar* "$1"/nvidia-580xx-utils-[0-9]*.pkg.tar*
+
+    if "$PACKAGER" -Qq opencl-nvidia >/dev/null 2>&1; then
+        set -- "$@" "$1"/opencl-nvidia-580xx-[0-9]*.pkg.tar*
+    fi
+    if "$PACKAGER" -Qq lib32-nvidia-utils >/dev/null 2>&1; then
+        buildAurPackage "$1" lib32-nvidia-580xx-utils || return 1
+        set -- "$@" "$1"/lib32-nvidia-580xx-utils-[0-9]*.pkg.tar*
+        if "$PACKAGER" -Qq lib32-opencl-nvidia >/dev/null 2>&1; then
+            set -- "$@" "$1"/lib32-opencl-nvidia-580xx-[0-9]*.pkg.tar*
         fi
     fi
+    shift
 
-    # shellcheck disable=SC2086
-    if ! "$AUR_HELPER" -S --needed --noconfirm $legacy_packages; then
-        printf "%b\n" "${RED}Failed to install the 580xx driver. Install it before rebooting: ${AUR_HELPER} -S ${legacy_packages}${RC}"
-        return 1
-    fi
+    # --ask 4 accepts replacing the conflicting official packages, --noconfirm alone would refuse.
+    # Everything happens in one transaction, so the old driver stays if it fails.
+    "$ESCALATION_TOOL" "$PACKAGER" -U --noconfirm --ask 4 "$@"
 }
