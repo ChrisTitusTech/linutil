@@ -54,7 +54,15 @@ detect_gpus() {
 install_nvidia() {
     case "$PACKAGER" in
         pacman)
-            "$ESCALATION_TOOL" "$PACKAGER" -S --needed --noconfirm nvidia-dkms nvidia-utils nvidia-settings
+            # Arch only ships the open kernel modules now, which need Turing or newer.
+            if printf "%s\n" "$gpu_lines" | grep -Eq "NVIDIA Corporation (TU|GA|AD|GB)"; then
+                "$ESCALATION_TOOL" "$PACKAGER" -S --needed --noconfirm nvidia-open-dkms nvidia-utils nvidia-settings
+            elif printf "%s\n" "$gpu_lines" | grep -Eq "NVIDIA Corporation (GM|GP|GV)"; then
+                "$AUR_HELPER" -S --needed --noconfirm nvidia-580xx-dkms nvidia-580xx-utils
+            else
+                printf "%b\n" "${YELLOW}This NVIDIA GPU is not supported by the current or 580xx drivers.${RC}"
+                return 1
+            fi
             ;;
         apt-get | nala)
             "$ESCALATION_TOOL" "$PACKAGER" update

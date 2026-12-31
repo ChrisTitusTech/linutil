@@ -32,7 +32,7 @@ checkNvidiaHardware() {
     model=$(lspci -k | grep -A 2 -E "(VGA|3D)" | grep NVIDIA | sed 's/.*Corporation //;s/ .*//' | cut -c 1-2)
     case "$model" in
         GM | GP | GV) return 1 ;;
-        TU | GA | AD) return 0 ;;
+        TU | GA | AD | GB) return 0 ;;
         *) printf "%b\n" "${RED}Unsupported hardware." && exit 1 ;;
     esac
 }
@@ -216,15 +216,16 @@ setupHardwareAcceleration() {
 }
 
 installDriver() {
-    # Refer https://wiki.archlinux.org/title/NVIDIA for open-dkms or dkms driver selection
-    if checkNvidiaHardware && promptUser "install nvidia's open source drivers"; then
-        printf "%b\n" "${YELLOW}Installing nvidia open source driver...${RC}"
+    # Arch only ships the open kernel modules now (Turing and newer). Maxwell, Pascal and Volta need the 580xx branch from the AUR.
+    # Refer https://archlinux.org/news/nvidia-590-driver-drops-pascal-support-main-packages-switch-to-open-kernel-modules/
+    if checkNvidiaHardware; then
+        printf "%b\n" "${YELLOW}Installing nvidia open kernel modules...${RC}"
         installDeps
         "$ESCALATION_TOOL" "$PACKAGER" -S --needed --noconfirm nvidia-open-dkms nvidia-utils
     else
-        printf "%b\n" "${YELLOW}Installing nvidia proprietary driver...${RC}"
+        printf "%b\n" "${YELLOW}Installing nvidia 580xx legacy driver...${RC}"
         installDeps
-        "$ESCALATION_TOOL" "$PACKAGER" -S --needed --noconfirm nvidia-dkms nvidia-utils
+        "$AUR_HELPER" -S --needed --noconfirm nvidia-580xx-dkms nvidia-580xx-utils
     fi
 
     if checkIbtSupport; then
