@@ -210,8 +210,9 @@ download_video() {
     url="$1"
     dir="${2%/}"
     printf "%b\n" "Downloading video to: ${dir}"
-    if ! yt-dlp -f "bv*+ba/b" \
+    if ! yt-dlp -f "bv*[ext=mp4]+ba[ext=m4a]/b[ext=mp4]/bv*+ba/b" \
         --merge-output-format mp4 \
+        --remux-video mp4 \
         --convert-thumbnails jpg \
         --embed-thumbnail \
         --embed-metadata \
