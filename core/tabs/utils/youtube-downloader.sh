@@ -187,6 +187,7 @@ resolve_download_dir() {
 download_audio() {
     url="$1"
     dir="${2%/}"
+    output="$3"
     printf "%b\n" "Downloading audio to: ${dir}"
     if ! yt-dlp -x \
         --audio-format mp3 \
@@ -198,7 +199,7 @@ download_audio() {
         --sponsorblock-remove all \
         --parse-metadata "%(title)s:%(title)s" \
         --parse-metadata "%(artist)s:%(artist)s" \
-        --output "${dir}/%(title)s.%(ext)s" \
+        --output "$output" \
         "$url"; then
         printf "%b\n" "${RED}Audio download failed.${RC}" >&2
         exit 1
@@ -209,6 +210,7 @@ download_audio() {
 download_video() {
     url="$1"
     dir="${2%/}"
+    output="$3"
     printf "%b\n" "Downloading video to: ${dir}"
     if ! yt-dlp -f "bv*[ext=mp4]+ba[ext=m4a]/b[ext=mp4]/bv*+ba/b" \
         --merge-output-format mp4 \
@@ -217,7 +219,7 @@ download_video() {
         --embed-thumbnail \
         --embed-metadata \
         --sponsorblock-remove all \
-        --output "${dir}/%(title)s.%(ext)s" \
+        --output "$output" \
         "$url"; then
         printf "%b\n" "${RED}Video download failed.${RC}" >&2
         exit 1
@@ -310,12 +312,29 @@ main() {
     fi
     download_dir="$resolved_dir"
 
+    printf 'Output filename without extension (leave empty for video title): '
+    if ! read -r filename; then
+        printf '\n'
+        exit 1
+    fi
+    case "$filename" in
+        *.mp3|*.mp4|*.m4a|*.webm|*.mkv|*.opus|*.wav|*.flac|*.ogg)
+            filename="${filename%.*}"
+            ;;
+    esac
+    if [ -z "$filename" ]; then
+        output_template="${download_dir}/%(title)s.%(ext)s"
+    else
+        escaped_name=$(printf '%s' "$filename" | sed 's/%/%%/g')
+        output_template="${download_dir}/${escaped_name}.%(ext)s"
+    fi
+
     case "$media_type" in
         Audio*)
-            download_audio "$video_url" "$download_dir"
+            download_audio "$video_url" "$download_dir" "$output_template"
             ;;
         Video*)
-            download_video "$video_url" "$download_dir"
+            download_video "$video_url" "$download_dir" "$output_template"
             ;;
     esac
 }
