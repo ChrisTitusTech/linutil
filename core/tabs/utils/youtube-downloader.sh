@@ -349,7 +349,7 @@ main() {
         if [ "$playlist_download" = true ]; then
             output_template="${output_dir}/${escaped_name} - %(playlist_index)s - %(title)s.%(ext)s"
         else
-            output_template="${output_dir}/${escaped_name}.%(ext)s"
+            output_template="${output_dir}/%(playlist_index&{} - |)s${escaped_name}.%(ext)s"
         fi
     fi
 
