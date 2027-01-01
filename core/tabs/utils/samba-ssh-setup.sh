@@ -104,11 +104,11 @@ setup_samba() {
         while true; do
             printf "Enter Samba password: "
             stty -echo
-            read -r SAMBA_PASSWORD
+            IFS= read -r SAMBA_PASSWORD
             stty echo
-            printf "Confirm Samba password: "
+            printf "\nConfirm Samba password: "
             stty -echo
-            read -r SAMBA_PASSWORD_CONFIRM
+            IFS= read -r SAMBA_PASSWORD_CONFIRM
             stty echo
             printf "\n"
             if [ "$SAMBA_PASSWORD" = "$SAMBA_PASSWORD_CONFIRM" ]; then
@@ -118,9 +118,6 @@ setup_samba() {
                 printf "%b\n" "${RED}Passwords do not match. Please try again.${RC}"
             fi
         done
-
-        # Add the user and set the password
-        "$ESCALATION_TOOL" smbpasswd -a "$SAMBA_USER"
 
         # Configure Samba settings
         "$ESCALATION_TOOL" tee "$SAMBA_CONFIG" > /dev/null <<EOL
@@ -139,6 +136,14 @@ setup_samba() {
    read only = no
    valid users = $SAMBA_USER
 EOL
+
+        # Add the user and set the password. smbpasswd needs the configuration above.
+        if ! printf '%s\n%s\n' "$SAMBA_PASSWORD" "$SAMBA_PASSWORD" | "$ESCALATION_TOOL" smbpasswd -s -a "$SAMBA_USER"; then
+            # With the configuration in place, the next run would skip adding the user.
+            "$ESCALATION_TOOL" rm -f "$SAMBA_CONFIG"
+            printf "%b\n" "${RED}Failed to add the Samba user. The new configuration was removed.${RC}"
+            exit 1
+        fi
     fi
 
     for service in smb nmb; do
