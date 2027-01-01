@@ -138,21 +138,24 @@ choose_download_dir() {
         dirs="$HOME"
     fi
 
-    if ! selected=$(printf '%s\n' "$dirs" | fzf \
+    fzf_status=0
+    selected=$(printf '%s\n' "$dirs" | fzf \
         --height 80% \
         --layout reverse \
         --print-query \
         --prompt 'Folder> ' \
         --header 'Select a folder or type a path (Ctrl-C to cancel)' \
         --preview 'ls -la -- {}' \
-        --preview-window 'right:50%'); then
-        return 1
-    fi
+        --preview-window 'right:50%') || fzf_status=$?
 
     typed=$(printf '%s\n' "$selected" | sed -n '1p')
     choice=$(printf '%s\n' "$selected" | sed -n '2p')
 
-    if [ -n "$choice" ]; then
+    if [ "$fzf_status" -eq 1 ] && [ -n "$typed" ]; then
+        printf '%s\n' "$typed"
+    elif [ "$fzf_status" -ne 0 ]; then
+        return 1
+    elif [ -n "$choice" ]; then
         printf '%s\n' "$choice"
     elif [ -n "$typed" ]; then
         printf '%s\n' "$typed"
