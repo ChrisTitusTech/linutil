@@ -79,6 +79,17 @@ is_direct_url() {
     esac
 }
 
+is_playlist_url() {
+    case "$1" in
+        *"?"list=*|*"&"list=*)
+            return 0
+            ;;
+        *)
+            return 1
+            ;;
+    esac
+}
+
 search_youtube() {
     search_query="$1"
     yt-dlp "ytsearch6:${search_query}" \
@@ -312,6 +323,14 @@ main() {
     fi
     download_dir="$resolved_dir"
 
+    if is_playlist_url "$video_url"; then
+        output_dir="${download_dir}/%(playlist_title)s/videos"
+        playlist_download=true
+    else
+        output_dir="$download_dir"
+        playlist_download=false
+    fi
+
     printf 'Output filename without extension (leave empty for video title): '
     if ! read -r filename; then
         printf '\n'
@@ -323,10 +342,14 @@ main() {
             ;;
     esac
     if [ -z "$filename" ]; then
-        output_template="${download_dir}/%(title)s.%(ext)s"
+        output_template="${output_dir}/%(title)s.%(ext)s"
     else
         escaped_name=$(printf '%s' "$filename" | sed 's/%/%%/g')
-        output_template="${download_dir}/${escaped_name}.%(ext)s"
+        if [ "$playlist_download" = true ]; then
+            output_template="${output_dir}/${escaped_name} - %(playlist_index)s - %(title)s.%(ext)s"
+        else
+            output_template="${output_dir}/${escaped_name}.%(ext)s"
+        fi
     fi
 
     case "$media_type" in
