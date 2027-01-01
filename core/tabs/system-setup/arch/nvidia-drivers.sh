@@ -211,7 +211,7 @@ installDriver() {
         open)
             printf "%b\n" "${YELLOW}Installing nvidia open kernel modules...${RC}"
             installDeps
-            "$ESCALATION_TOOL" "$PACKAGER" -S --needed --noconfirm nvidia-open-dkms nvidia-utils
+            installNvidiaOpen
             ;;
         580xx)
             printf "%b\n" "${YELLOW}Installing nvidia 580xx legacy driver...${RC}"

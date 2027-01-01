@@ -56,7 +56,7 @@ install_nvidia() {
     case "$PACKAGER" in
         pacman)
             case "$(nvidiaDriverBranch "$gpu_lines")" in
-                open) "$ESCALATION_TOOL" "$PACKAGER" -S --needed --noconfirm nvidia-open-dkms nvidia-utils nvidia-settings ;;
+                open) installNvidiaOpen nvidia-settings ;;
                 580xx) installNvidia580xx ;;
                 *)
                     printf "%b\n" "${YELLOW}No single NVIDIA driver supports the detected hardware.${RC}"

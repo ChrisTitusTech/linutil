@@ -48,14 +48,56 @@ installKernelHeaders() {
 }
 
 # DKMS runs in a pacman hook, and pacman succeeds even if the module does not build.
-isNvidia580xxModuleBuilt() {
+# Usage: isNvidiaModuleBuilt <dkms package>
+isNvidiaModuleBuilt() {
+    version=$("$PACKAGER" -Q "$1" | sed 's/^[^ ]* //; s/^[0-9]*://; s/-[^-]*$//')
     for modules in /usr/lib/modules/*/; do
         [ -f "${modules}pkgbase" ] || continue
-        case "$(modinfo -k "$(basename "$modules")" -F version nvidia 2>/dev/null)" in
-            580.*) ;;
-            *) return 1 ;;
-        esac
+        [ "$(modinfo -k "$(basename "$modules")" -F version nvidia 2>/dev/null)" = "$version" ] || return 1
     done
+}
+
+# Builds the module if the pacman hook did not. Call it after the packages are installed.
+# Exits instead of returning, because callers report a failure as "no changes".
+# Usage: ensureNvidiaModule <dkms package>
+ensureNvidiaModule() {
+    if ! isNvidiaModuleBuilt "$1"; then
+        printf "%b\n" "${YELLOW}Building the missing nvidia module...${RC}"
+        installKernelHeaders || exit 1
+        for modules in /usr/lib/modules/*/; do
+            [ -f "${modules}pkgbase" ] || continue
+            "$ESCALATION_TOOL" dkms autoinstall -k "$(basename "$modules")" || true
+        done
+
+        if ! isNvidiaModuleBuilt "$1"; then
+            printf "%b\n" "${RED}The nvidia packages are installed, but the kernel module failed to build.${RC}"
+            printf "%b\n" "${RED}Do not reboot yet. Check /var/lib/dkms/nvidia/*/build/make.log, then run this script again.${RC}"
+            exit 1
+        fi
+        rebuildInitramfs
+    fi
+    printf "%b\n" "${GREEN}The nvidia kernel module is installed.${RC}"
+}
+
+# The pacman hook built the initramfs while the module was missing, and dkms does not rebuild it.
+rebuildInitramfs() {
+    if ! command_exists mkinitcpio; then
+        printf "%b\n" "${YELLOW}Rebuild your initramfs before rebooting if it loads the nvidia module early.${RC}"
+        return 0
+    fi
+
+    printf "%b\n" "${YELLOW}Rebuilding the initramfs...${RC}"
+    if ! "$ESCALATION_TOOL" mkinitcpio -P; then
+        printf "%b\n" "${RED}Failed to rebuild the initramfs. Do not reboot yet. Fix the error above, then run mkinitcpio -P as root.${RC}"
+        exit 1
+    fi
+}
+
+# Usage: installNvidiaOpen [extra packages]
+installNvidiaOpen() {
+    installKernelHeaders || return 1
+    "$ESCALATION_TOOL" "$PACKAGER" -S --needed --noconfirm nvidia-open-dkms nvidia-utils "$@" || return 1
+    ensureNvidiaModule nvidia-open-dkms
 }
 
 # Usage: buildAurPackage <directory> <pkgbase>
@@ -68,15 +110,7 @@ buildAurPackage() {
 # Refer https://archlinux.org/news/nvidia-590-driver-drops-pascal-support-main-packages-switch-to-open-kernel-modules/
 installNvidia580xx() {
     if "$PACKAGER" -Qq nvidia-580xx-dkms >/dev/null 2>&1; then
-        if ! isNvidia580xxModuleBuilt; then
-            printf "%b\n" "${YELLOW}Building the missing nvidia 580xx module...${RC}"
-            installKernelHeaders || return 1
-            for modules in /usr/lib/modules/*/; do
-                [ -f "${modules}pkgbase" ] || continue
-                "$ESCALATION_TOOL" dkms autoinstall -k "$(basename "$modules")" || true
-            done
-        fi
-        checkNvidia580xxModule
+        ensureNvidiaModule nvidia-580xx-dkms
         return 0
     fi
 
@@ -93,17 +127,7 @@ installNvidia580xx() {
         printf "%b\n" "${RED}Failed to install the nvidia 580xx driver. The installed driver was not changed.${RC}"
         return 1
     fi
-    checkNvidia580xxModule
-}
-
-# Exits instead of returning, because callers report a failure as "no changes".
-checkNvidia580xxModule() {
-    if ! isNvidia580xxModuleBuilt; then
-        printf "%b\n" "${RED}The nvidia 580xx packages are installed, but the kernel module failed to build.${RC}"
-        printf "%b\n" "${RED}Do not reboot yet. Check /var/lib/dkms/nvidia/*/build/make.log, then run this script again.${RC}"
-        exit 1
-    fi
-    printf "%b\n" "${GREEN}The nvidia 580xx driver is installed.${RC}"
+    ensureNvidiaModule nvidia-580xx-dkms
 }
 
 replaceWithNvidia580xx() {
