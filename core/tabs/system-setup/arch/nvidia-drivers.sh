@@ -1,6 +1,7 @@
 #!/bin/sh -e
 
 . ../../common-script.sh
+. ./nvidia-common.sh
 
 LIBVA_DIR="$HOME/.local/share/linutil/libva"
 MPV_CONF="$HOME/.config/mpv/mpv.conf"
@@ -25,16 +26,6 @@ installDeps() {
             printf "%b\n" "${YELLOW}Continuing...${RC}"
         fi    
     done
-}
-
-checkNvidiaHardware() {
-    # Refer https://nouveau.freedesktop.org/CodeNames.html for model code names
-    model=$(lspci -k | grep -A 2 -E "(VGA|3D)" | grep NVIDIA | sed 's/.*Corporation //;s/ .*//' | cut -c 1-2)
-    case "$model" in
-        GM | GP | GV) return 1 ;;
-        TU | GA | AD) return 0 ;;
-        *) printf "%b\n" "${RED}Unsupported hardware." && exit 1 ;;
-    esac
 }
 
 checkIbtSupport() {
@@ -216,16 +207,23 @@ setupHardwareAcceleration() {
 }
 
 installDriver() {
-    # Refer https://wiki.archlinux.org/title/NVIDIA for open-dkms or dkms driver selection
-    if checkNvidiaHardware && promptUser "install nvidia's open source drivers"; then
-        printf "%b\n" "${YELLOW}Installing nvidia open source driver...${RC}"
-        installDeps
-        "$ESCALATION_TOOL" "$PACKAGER" -S --needed --noconfirm nvidia-open-dkms nvidia-utils
-    else
-        printf "%b\n" "${YELLOW}Installing nvidia proprietary driver...${RC}"
-        installDeps
-        "$ESCALATION_TOOL" "$PACKAGER" -S --needed --noconfirm nvidia-dkms nvidia-utils
-    fi
+    case "$(nvidiaDriverBranch "$(lspci | grep -E 'VGA|3D')")" in
+        open)
+            printf "%b\n" "${YELLOW}Installing nvidia open kernel modules...${RC}"
+            installDeps
+            installNvidiaOpen
+            ;;
+        580xx)
+            printf "%b\n" "${YELLOW}Installing nvidia 580xx legacy driver...${RC}"
+            checkNvidia580xxUser || exit 1
+            installDeps
+            installNvidia580xx
+            ;;
+        *)
+            printf "%b\n" "${RED}Unsupported hardware.${RC}"
+            exit 1
+            ;;
+    esac
 
     if checkIbtSupport; then
         setKernelParam "ibt=off"

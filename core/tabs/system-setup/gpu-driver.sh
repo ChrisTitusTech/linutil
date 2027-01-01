@@ -2,6 +2,7 @@
 # shellcheck disable=SC2086
 
 . ../common-script.sh
+. ./arch/nvidia-common.sh
 
 gpu_lines=""
 gpu_vendor=""
@@ -54,7 +55,14 @@ detect_gpus() {
 install_nvidia() {
     case "$PACKAGER" in
         pacman)
-            "$ESCALATION_TOOL" "$PACKAGER" -S --needed --noconfirm nvidia-dkms nvidia-utils nvidia-settings
+            case "$(nvidiaDriverBranch "$gpu_lines")" in
+                open) installNvidiaOpen nvidia-settings ;;
+                580xx) installNvidia580xx ;;
+                *)
+                    printf "%b\n" "${YELLOW}No single NVIDIA driver supports the detected hardware.${RC}"
+                    return 1
+                    ;;
+            esac
             ;;
         apt-get | nala)
             "$ESCALATION_TOOL" "$PACKAGER" update
