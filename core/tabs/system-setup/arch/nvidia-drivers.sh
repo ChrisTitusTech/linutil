@@ -215,6 +215,7 @@ installDriver() {
             ;;
         580xx)
             printf "%b\n" "${YELLOW}Installing nvidia 580xx legacy driver...${RC}"
+            checkNvidia580xxUser || exit 1
             installDeps
             installNvidia580xx
             ;;

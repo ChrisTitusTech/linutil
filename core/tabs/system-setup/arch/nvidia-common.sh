@@ -106,6 +106,14 @@ buildAurPackage() {
         (cd "$1/$2" && PKGDEST="$1" makepkg -s --noconfirm --nosign)
 }
 
+# makepkg refuses to run as root. An installed driver only needs the module check, which works as root.
+checkNvidia580xxUser() {
+    if [ "$(id -u)" -eq 0 ] && ! "$PACKAGER" -Qq nvidia-580xx-dkms >/dev/null 2>&1; then
+        printf "%b\n" "${RED}The nvidia 580xx driver is built from the AUR, which does not work as root. Run this script again as a regular user.${RC}"
+        return 1
+    fi
+}
+
 # Arch only ships the open kernel modules now (Turing and newer). Maxwell, Pascal and Volta need the 580xx branch from the AUR.
 # Refer https://archlinux.org/news/nvidia-590-driver-drops-pascal-support-main-packages-switch-to-open-kernel-modules/
 installNvidia580xx() {
@@ -114,6 +122,7 @@ installNvidia580xx() {
         return 0
     fi
 
+    checkNvidia580xxUser || return 1
     "$ESCALATION_TOOL" "$PACKAGER" -S --needed --noconfirm base-devel git || return 1
     installKernelHeaders || return 1
 
