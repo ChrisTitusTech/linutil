@@ -225,3 +225,10 @@ name = "WiFi Manager"
 description = "This utility is designed to manage wifi in your system"
 script = "wifi-control.sh"
 task_list = "I SS"
+
+[[data]]
+name = "YouTube Downloader"
+description = "Search YouTube or enter a URL and download audio or video with yt-dlp."
+script = "youtube-downloader.sh"
+task_list = "P MP FM"
+multi_select = false

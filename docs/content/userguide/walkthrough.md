@@ -247,6 +247,7 @@ https://github.com/AdnanHodzic/auto-cpufreq
 - **Timeshift Backup**: Creates and manages system backups using Timeshift.
 - **US Locale Setup**: This fixes US UTF-8 Locale and Folder listings
 - **WiFi Manager**: This utility is designed to manage wifi in your system
+- **YouTube Downloader**: Search YouTube or enter a URL and download audio or video with yt-dlp.
 
 ### Monitor Control
 
