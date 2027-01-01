@@ -103,7 +103,7 @@ select_search_result() {
     if ! selected=$(printf '%s\n' "$results" | fzf \
         --delimiter "$TAB" \
         --with-nth 2 \
-        --preview 'printf "%b\n" "URL: https://youtube.com/watch?v={1}\nTitle: {2}\nChannel: {3}\nDuration: {4}"' \
+        --preview 'printf "URL: https://youtube.com/watch?v=%s\nTitle: %s\nChannel: %s\nDuration: %s\n" {1} {2} {3} {4}' \
         --preview-window 'bottom' \
         --height 80% \
         --layout reverse \
