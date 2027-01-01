@@ -19,10 +19,22 @@ install_dependencies() {
     printf "%b\n" "${YELLOW}Missing dependencies: ${missing}. Installing...${RC}"
     checkEnv --no-aur
 
-    # Package names are plain tokens separated by spaces in $missing.
+    package_list="$missing"
+    if [ "$PACKAGER" = "dnf" ]; then
+        package_list=""
+        # shellcheck disable=SC2086
+        for pkg in $missing; do
+            if [ "$pkg" = "ffmpeg" ]; then
+                pkg="ffmpeg-free"
+            fi
+            package_list="${package_list:+$package_list }$pkg"
+        done
+    fi
+
+    # Package names are plain tokens separated by spaces in $package_list.
     IFS=' '
     # shellcheck disable=SC2086
-    set -- $missing
+    set -- $package_list
     unset IFS
 
     case "$PACKAGER" in
