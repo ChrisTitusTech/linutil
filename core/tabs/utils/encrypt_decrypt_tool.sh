@@ -35,12 +35,17 @@ fi
 # Function to read a password into PASSWORD without showing it
 read_password() {
     printf "%b" "$1"
+    TTY_SETTINGS=$(stty -g)
+    trap 'stty "$TTY_SETTINGS"; exit 130' INT
+    trap 'stty "$TTY_SETTINGS"; exit 143' TERM
     stty -echo
-    trap 'stty echo; exit 130' INT
-    read -r PASSWORD
-    trap - INT
-    stty echo
+    # read fails on Ctrl-D. Restore the terminal before sh -e ends the script.
+    status=0
+    read -r PASSWORD || status=$?
+    stty "$TTY_SETTINGS"
+    trap - INT TERM
     printf "\n"
+    return "$status"
 }
 
 # Function to display the menu
