@@ -71,7 +71,7 @@ update_fstab() {
 # Function to mount the drive
 mount_drive() {
     printf "%b\n" "Mounting the drive..."
-    if "$ESCALATION_TOOL" mount "$mount_point" || mount | grep -qF " $mount_point "; then
+    if "$ESCALATION_TOOL" mount "$mount_point" || findmnt -S "$partition" -M "$mount_point" > /dev/null; then
         printf "%b\n" "${GREEN}Drive mounted successfully at $mount_point${RC}."
     else
         # An entry that cannot be mounted can stop the next boot.
