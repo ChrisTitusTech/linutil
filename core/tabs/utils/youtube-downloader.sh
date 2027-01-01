@@ -323,11 +323,12 @@ main() {
     fi
     download_dir="$resolved_dir"
 
+    escaped_dir=$(printf '%s' "$download_dir" | sed 's/%/%%/g')
     if is_playlist_url "$video_url"; then
-        output_dir="${download_dir}/%(playlist_title)s/videos"
+        output_dir="${escaped_dir}/%(playlist_title)s/videos"
         playlist_download=true
     else
-        output_dir="$download_dir"
+        output_dir="$escaped_dir"
         playlist_download=false
     fi
 
