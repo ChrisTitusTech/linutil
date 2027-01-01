@@ -71,11 +71,12 @@ update_fstab() {
 # Function to mount the drive
 mount_drive() {
     printf "%b\n" "Mounting the drive..."
-    "$ESCALATION_TOOL"  mount -a
-    if mount | grep "$mount_point" > /dev/null; then
+    if "$ESCALATION_TOOL" mount "$mount_point" || findmnt -S "$partition" -M "$mount_point" > /dev/null; then
         printf "%b\n" "${GREEN}Drive mounted successfully at $mount_point${RC}."
     else
-        printf "%b\n" "${RED}Failed to mount the drive.${RC}"
+        # An entry that cannot be mounted can stop the next boot.
+        "$ESCALATION_TOOL" cp /etc/fstab.bak /etc/fstab
+        printf "%b\n" "${RED}Failed to mount the drive. The new /etc/fstab entry was removed.${RC}"
         exit 1
     fi
 }
