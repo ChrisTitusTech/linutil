@@ -117,7 +117,7 @@ enable_password_auth() {
 show_remote_sshd_setting() {
     status=0
     # shellcheck disable=SC2029
-    ssh "$1" "grep '^$2' /etc/ssh/sshd_config" || status=$?
+    ssh "$1" "grep -i '^$2' /etc/ssh/sshd_config" || status=$?
     case "$status" in
         0) ;;
         1) printf "%b\n" "$2 is not set in /etc/ssh/sshd_config. The OpenSSH default is yes." ;;
