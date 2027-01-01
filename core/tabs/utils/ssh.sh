@@ -113,11 +113,23 @@ enable_password_auth() {
     printf "%b\n" "PasswordAuthentication set to yes and PubkeyAuthentication set to no."
 }
 
+# Function to show a setting from the remote sshd_config
+show_remote_sshd_setting() {
+    status=0
+    # shellcheck disable=SC2029
+    ssh "$1" "grep -i '^$2' /etc/ssh/sshd_config" || status=$?
+    case "$status" in
+        0) ;;
+        1) printf "%b\n" "$2 is not set in /etc/ssh/sshd_config. The OpenSSH default is yes." ;;
+        *) printf "%b\n" "${RED}Could not read the SSH configuration of $1.${RC}" ;;
+    esac
+}
+
 # Function to check if password authentication is disabled
 check_password_auth() {
     printf "%b" "Enter the alias of the host: "
     read -r host_alias
-    ssh "$host_alias" "grep '^PasswordAuthentication' /etc/ssh/sshd_config"
+    show_remote_sshd_setting "$host_alias" PasswordAuthentication
 }
 
 # Function to run a command on a remote server
@@ -215,7 +227,7 @@ view_ssh_config() {
     if [ -z "$host_alias" ]; then
         cat ~/.ssh/config
     else
-        grep -A 3 "^Host $host_alias" ~/.ssh/config
+        grep -A 3 "^Host $host_alias" ~/.ssh/config || printf "%b\n" "Host $host_alias not found in SSH configuration."
     fi
 }
 
@@ -245,7 +257,7 @@ sync_directories() {
 check_ssh_key_authentication() {
     printf "%b\n" "Enter the alias of the host: "
     read -r host_alias
-    ssh "$host_alias" "grep '^PubkeyAuthentication' /etc/ssh/sshd_config"
+    show_remote_sshd_setting "$host_alias" PubkeyAuthentication
 }
 
 # Function to show options for the user
