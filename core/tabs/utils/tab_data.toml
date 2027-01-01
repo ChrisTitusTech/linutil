@@ -230,5 +230,5 @@ task_list = "I SS"
 name = "YouTube Downloader"
 description = "Search YouTube or enter a URL and download audio or video with yt-dlp."
 script = "youtube-downloader.sh"
-task_list = "P MP FM"
+task_list = "I MP FM"
 multi_select = false
